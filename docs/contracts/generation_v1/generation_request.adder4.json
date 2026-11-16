@@ -1,0 +1,56 @@
+{
+  "request_id": "req-00000000000000000000000000000001",
+  "run_id": "run-00000000000000000000000000000001",
+  "sample_id": "smp-00000000000000000000000000000001",
+  "trajectory_id": "trj-00000000000000000000000000000001",
+  "attempt_index": 0,
+  "task": {
+    "task_id": "adder4",
+    "revision": "r1",
+    "description": "Combinational 4-bit unsigned adder. Output sum is the 5-bit unsigned sum of inputs a and b; sum[4] is the carry out.",
+    "top_module": "adder4",
+    "ports": [
+      {
+        "name": "a",
+        "direction": "input",
+        "signed": false,
+        "msb": 3,
+        "lsb": 0
+      },
+      {
+        "name": "b",
+        "direction": "input",
+        "signed": false,
+        "msb": 3,
+        "lsb": 0
+      },
+      {
+        "name": "sum",
+        "direction": "output",
+        "signed": false,
+        "msb": 4,
+        "lsb": 0
+      }
+    ],
+    "language_profile": "verilog-2005",
+    "parameters": [],
+    "clock": null,
+    "reset": null,
+    "constraints": [
+      "Verilog-2005 RTL",
+      "single module, no parameters",
+      "combinational: no clock or reset"
+    ]
+  },
+  "task_sha256": "6352f6090fe7ee83890df4eb489a819aaf90a7925a50d2a5da0711a72ee923d0",
+  "prompt_version": "example-0",
+  "prompt_text": "EXAMPLE ONLY (M2-B defines the real template). Write a synthesizable Verilog-2005 module named adder4 with inputs a[3:0], b[3:0] and output sum[4:0] where sum = a + b. Return one verilog code block.",
+  "prompt_sha256": "daadd8c231e22470959ae8d76e7282cc9ca8b579f5fa4d4fe7dcb2ed3bf0ab93",
+  "model_label": "offline-mock",
+  "max_response_bytes": 1048576,
+  "settings": [],
+  "fingerprint_version": "1",
+  "fingerprint": "4ec9fd710c0cab78f1da50121ea5b70c0a09cdbe43914ace0c8cb0a33eefe5ea",
+  "created_at": "2026-11-15T00:00:00+00:00",
+  "generation_schema_version": "1"
+}

@@ -1,0 +1,38 @@
+{
+  "task_id": "adder4",
+  "revision": "r1",
+  "description": "Combinational 4-bit unsigned adder. Output sum is the 5-bit unsigned sum of inputs a and b; sum[4] is the carry out.",
+  "top_module": "adder4",
+  "ports": [
+    {
+      "name": "a",
+      "direction": "input",
+      "signed": false,
+      "msb": 3,
+      "lsb": 0
+    },
+    {
+      "name": "b",
+      "direction": "input",
+      "signed": false,
+      "msb": 3,
+      "lsb": 0
+    },
+    {
+      "name": "sum",
+      "direction": "output",
+      "signed": false,
+      "msb": 4,
+      "lsb": 0
+    }
+  ],
+  "language_profile": "verilog-2005",
+  "parameters": [],
+  "clock": null,
+  "reset": null,
+  "constraints": [
+    "Verilog-2005 RTL",
+    "single module, no parameters",
+    "combinational: no clock or reset"
+  ]
+}

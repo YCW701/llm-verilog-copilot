@@ -6,6 +6,10 @@ Current status (M1 closeout, November 8, 2026): `cli.py`, `models.py`, `storage.
 
 Current planning update (November 11, 2026): Group 62 has **four undergraduate ECE students**, academic year **2026–2027**, advised by Professor Hang Liu. [TEAM_ROLES.md](TEAM_ROLES.md) proposes four technical ownership areas, with named assignments pending. The published M1 baseline and test evidence are recorded in [R4](reviews/M1_REVIEW_R4.md). M2 remains unimplemented; its contracts are proposed in [M2_PLAN.md](milestones/M2_PLAN.md). The future system below supports the [four academic checkpoints](ROADMAP.md#academic-checkpoints-and-milestone-mapping); M1 alone does not satisfy the off-the-shelf-model baseline.
 
+Decision update (November 15, 2026): the user adopted M1-D1–D6, including the implemented verifier signature, schema 3 and the documented M1 deviations. Earlier dated pending statements above are historical. M2-A draft records/configuration have been handed off for independent review; M2 generation/repair remains incomplete. The user also requires a physical FPGA demonstration in M7 (DECISIONS C17).
+
+Current M2-A review (November 16, 2026): the draft records/configuration are delivered, but [R2](reviews/M2A_CONTRACTS_REVIEW_R2.md) remains **CHANGES REQUIRED** for I1–I4. No generation/provider/controller implementation is claimed, and M2-P1–P5 remain proposed.
+
 ## 1. System flow
 
 ```mermaid
@@ -157,4 +161,10 @@ Capstone/
 
 Prefer Icarus first because it is already present; prove compatibility on the chosen benchmark revision before fixing the research environment. Add Verilator only if compatibility or cross-checking justifies it.
 
-Propose [Yosys](https://github.com/YosysHQ/yosys) for synthesis and [OpenSTA](https://github.com/parallaxsw/OpenSTA) for static timing. OpenSTA consumes a gate-level netlist, Liberty library, and SDC constraints. Library choice, licensing/access, version pins, timing constraints, and reproducible local setup remain unresolved. These tools do not make FPGA deployment a requirement.
+Propose [Yosys](https://github.com/YosysHQ/yosys) for synthesis and [OpenSTA](https://github.com/parallaxsw/OpenSTA) for static timing. OpenSTA consumes a gate-level netlist, Liberty library, and SDC constraints. Library choice, licensing/access, version pins, timing constraints, and reproducible local setup remain unresolved. These synthesis/STA proposals do not select an FPGA board or vendor toolchain. The user separately made the M7 physical FPGA demonstration required on November 15, 2026 (C17).
+
+## 9. Required M7 hardware demonstration boundary
+
+Plan a board-specific wrapper, pin/clock/reset constraints, synthesis/implementation/programming steps and an observable I/O check for an identified, simulation-passing copilot candidate. Preserve the verified core and its hash; keep board adaptation explicit and verify any core change again. Board scripts and wrappers are separate from provider/prompt logic and the benchmark oracle. No FPGA modules or tool installation are introduced by this planning update.
+
+Before implementation, resolve board/part availability, toolchain/license access, interface and electrical/clock requirements, expected I/O cases, programming access and demo event/date (Q11). Required evidence includes candidate-to-bitstream provenance, build/timing reports, programming instructions and observations against predefined expectations. A bitstream build or simulator run alone does not complete the physical demonstration. FPGA results do not replace benchmark pass metrics, mapped-area/static-timing reporting or host execution isolation.

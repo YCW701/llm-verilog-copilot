@@ -1,0 +1,27 @@
+{
+  "task_id": "adder4",
+  "provider": "mock",
+  "model_label": "offline-mock",
+  "mode": "generate_only",
+  "output_dir": "runs/m2-example",
+  "mock_case_id": "fenced-correct",
+  "replay_source": null,
+  "settings": [],
+  "limits": {
+    "max_task_bytes": 65536,
+    "max_prompt_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "max_candidate_bytes": 1048576,
+    "max_diagnostics": 20,
+    "provider_calls": 1,
+    "transport_retries": 0,
+    "repair_attempts": 0,
+    "samples": 1
+  },
+  "simulation": {
+    "compile_timeout_s": 30.0,
+    "simulation_timeout_s": 10.0,
+    "max_log_bytes": 1048576,
+    "max_candidate_bytes": 1048576
+  }
+}

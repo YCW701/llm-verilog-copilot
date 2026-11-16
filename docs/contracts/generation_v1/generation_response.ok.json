@@ -1,0 +1,20 @@
+{
+  "response_id": "rsp-00000000000000000000000000000001",
+  "request_id": "req-00000000000000000000000000000001",
+  "adapter_id": "mock",
+  "adapter_version": "1",
+  "provider_kind": "offline_mock",
+  "model_label": "offline-mock",
+  "status": "ok",
+  "finish_reason": "stop",
+  "raw_text": "Here is the module:\n```verilog\n// Known-good candidate: 4-bit unsigned adder with carry-out.\nmodule adder4 (\n    input  wire [3:0] a,\n    input  wire [3:0] b,\n    output wire [4:0] sum\n);\n  assign sum = a + b;\nendmodule\n```\n",
+  "raw_sha256": "df3608d3c93114e16197c0f59d20ba3e2a784ff570049082c4f41277ce0e6867",
+  "raw_bytes": 224,
+  "error": null,
+  "latency_s": 0.0,
+  "provider_request_id": null,
+  "usage": null,
+  "source": null,
+  "created_at": "2026-11-15T00:00:01+00:00",
+  "generation_schema_version": "1"
+}

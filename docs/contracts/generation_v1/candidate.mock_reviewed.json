@@ -1,0 +1,33 @@
+{
+  "candidate_id": "cand-00000000000000000000000000000001",
+  "run_id": "run-00000000000000000000000000000001",
+  "task_id": "adder4",
+  "sample_id": "smp-00000000000000000000000000000001",
+  "trajectory_id": "trj-00000000000000000000000000000001",
+  "attempt_index": 0,
+  "parent_candidate_id": null,
+  "request_id": "req-00000000000000000000000000000001",
+  "response_id": "rsp-00000000000000000000000000000001",
+  "candidate_ref": "tasks/adder4/samples/smp-00000000000000000000000000000001/attempts/000/candidate.v",
+  "candidate_sha256": "a2aa76716347986d7263c54a822e104463fd054bcc032e5ecae0e6a9c5b210ad",
+  "candidate_size": 189,
+  "extraction": "ok",
+  "interface": "ok",
+  "admission": "ok",
+  "origin": "team_authored",
+  "provenance": {
+    "source": "mock_case",
+    "adapter_id": "mock",
+    "case_id": "fenced-correct",
+    "reviewed_fixture": {
+      "registry_id": "adder4-generation-v1",
+      "case_id": "fenced-correct",
+      "fixture_ref": "tests/fixtures/adder4/candidates/correct.v",
+      "expected_sha256": "a2aa76716347986d7263c54a822e104463fd054bcc032e5ecae0e6a9c5b210ad",
+      "observed_sha256": "a2aa76716347986d7263c54a822e104463fd054bcc032e5ecae0e6a9c5b210ad"
+    },
+    "replay_source": null,
+    "basis": "registered reviewed mock case; extracted bytes match the reviewed fixture"
+  },
+  "generation_schema_version": "1"
+}

@@ -13,7 +13,7 @@
 
 ## Project overview
 
-This capstone investigates whether simulation feedback can improve the reliability of LLM-generated Verilog. The intended system converts natural-language hardware specifications into RTL, compiles and simulates each candidate, and uses compiler errors and testbench feedback for bounded repair. Planned evaluation compares one-shot generation with simulation-guided repair on VerilogEval or RTLLM, including pass@1, pass@k, and post-synthesis area/timing. FPGA implementation is optional.
+This capstone investigates whether simulation feedback can improve the reliability of LLM-generated Verilog. The intended system converts natural-language hardware specifications into RTL, compiles and simulates each candidate, and uses compiler errors and testbench feedback for bounded repair. Planned evaluation compares one-shot generation with simulation-guided repair on VerilogEval or RTLLM, including pass@1, pass@k, and post-synthesis area/timing. A physical FPGA board demonstration is now a **required M7 project deliverable**, following the user's November 15 scope update; board/tool access and the demonstration date remain unconfirmed.
 
 The selected scope is Idea 3, “An LLM copilot for Verilog design,” in Professor Hang Liu's *Four LLM Capstone Projects* presentation, Slide 5, as supplied by the team. **The current application is the verification foundation, not the complete copilot.** It accepts a supplied, team-authored RTL file; it does not accept natural-language specifications, call an LLM, generate RTL, or repair a design.
 
@@ -65,9 +65,9 @@ Known non-blocking follow-ups include same-basename wrapper tools colliding in v
 | Runtime model integration and simulation-guided repair | **Planned**; no live API calls or repair loop. |
 | VerilogEval/RTLLM, pass@1/pass@k, repair comparisons | **Planned**; no benchmark campaign or model scores. |
 | Synthesis-based area/timing | **Planned**; no synthesis/STA flow or measurements. |
-| Verilator / FPGA | Verilator is a **planned alternative backend**; FPGA is **optional future work**. |
+| Verilator / FPGA | Verilator is a **planned alternative backend**. M7 FPGA board demonstration is **required and planned**; no board result is claimed. |
 
-M1 is technically approved **with non-blocking issues** for its restricted fixture scope. M2–M7 are not implemented; planning activity is not a working runtime feature. Technical approval does not establish team adoption of proposed decisions or completion of faculty checkpoints.
+M1 is technically approved **with non-blocking issues** for its restricted fixture scope. The user adopted M1-D1–D6 on November 15, 2026; host isolation and benchmark qualification remain open. M2-A has draft records/configuration, examples and tests. Its [independent contract review](docs/reviews/M2A_CONTRACTS_REVIEW_R2.md) is **CHANGES REQUIRED**; four important validation issues remain unresolved. No working generation/repair pipeline is claimed. M2–M7 have not been completed or independently approved; the M2-A draft does not establish a working generation path. Technical approval does not establish team adoption of proposed decisions or completion of faculty checkpoints.
 
 ## Repository structure
 
@@ -214,13 +214,15 @@ Professor Hang Liu's *Four LLM Capstone Projects*, Slide 7, defines the followin
 | **Checkpoint 1 — FALL · WEEK 6: Baseline runs** | “Data and an off-the-shelf model working end to end.” | M0 planning, M1 verification, M2 baseline integration. |
 | **Checkpoint 2 — FALL · FINALS: Core system** | “Main piece built; first numbers at the fall demo.” | Complete M2 integration; M3 bounded repair. |
 | **Checkpoint 3 — SPRING · WEEK 8: Full evaluation** | “Benchmarks against baselines, ablations, error analysis.” | M4 benchmark/evaluation, M5 synthesis/timing, M6 experiments. |
-| **Checkpoint 4 — SPRING · EXPO: Demo and report** | “Live demo, open-source repository, final report.” | M6 delivery/reproduction; M7 optional extensions only if separately selected. |
+| **Checkpoint 4 — SPRING · EXPO: Demo and report** | “Live demo, open-source repository, final report.” | M6 delivery/reproduction and the required M7 FPGA board demonstration; exact hardware-demo event/date to be confirmed. |
 
 **“Each team updates a shared results table every two weeks, starting at the baseline.”** The team still needs to agree its location and named custodian. No populated table or completed checkpoint is claimed.
 
 **Current gap:** M1 verifies existing RTL; neither it nor a future canned mock alone meets the first checkpoint's off-the-shelf-model requirement. Real model generation, a declared task/data source and integrated verification remain missing, with execution isolation required before model-generated RTL runs. M2 offline integration is the next proposed step, not permission to bypass that gate.
 
-M0–M7 retain their original definitions as **internal engineering milestones**, not additional faculty checkpoints. M2 and M6 can span academic phases; no exact calendar deadlines are inferred. The detailed mapping, unchanged gates, status and estimates are in [ROADMAP.md](docs/ROADMAP.md#academic-checkpoints-and-milestone-mapping). The [M2 plan](docs/milestones/M2_PLAN.md) preserves its technical requirements and acceptance criteria, with four-role tasks pending assignment.
+M0–M7 are **internal engineering milestones**, not additional faculty checkpoints. M0–M6 retain their definitions; the user changed M7 from optional extensions to a required FPGA board demonstration on November 15, 2026. This project scope change does not alter the presentation's official checkpoint wording. M2 and M6 can span academic phases; no exact calendar deadlines are inferred. The detailed mapping, current gates, status and estimates are in [ROADMAP.md](docs/ROADMAP.md#academic-checkpoints-and-milestone-mapping). The [M2 plan](docs/milestones/M2_PLAN.md) preserves its technical requirements and acceptance criteria, with four-role tasks pending assignment.
+
+Semester schedules and weekly advisor reports are maintained separately in the team's Google Docs. This repository retains the technical M0–M7 roadmap, specifications, implementation contracts and review history.
 
 ## Team, advisor and collaboration
 

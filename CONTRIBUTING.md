@@ -11,7 +11,7 @@ Build a modular Python system that:
 3. Uses compiler errors and testbench feedback for bounded automated repair.
 4. Evaluates one-shot generation versus repair on VerilogEval or RTLLM using pass@1/pass@k and synthesis-based area/timing.
 
-FPGA implementation is optional. No API key, GPU, paid service or additional infrastructure is assumed; keep offline mock/replay development possible.
+A physical FPGA board demonstration is required in M7 following the November 15 project scope update. Board/tool access and demo details remain open; this does not add FPGA implementation to M2/M3. No API key, GPU, paid service or additional infrastructure is assumed; keep offline mock/replay development possible.
 
 ## Where to start
 
@@ -24,6 +24,8 @@ FPGA implementation is optional. No API key, GPU, paid service or additional inf
 
 **Current implementation:** M1 is the offline Icarus harness for reviewed team-authored fixtures. LLM generation, repair, benchmark evaluation and synthesis are not implemented. The next proposed work is [M2](docs/milestones/M2_PLAN.md): offline providers, one-shot integration and candidate metadata, after its dependent decisions and assignment. Mock results do not satisfy the professor's end-to-end model baseline.
 
+Semester schedules, weekly goals and advisor reports are maintained separately in the team's Google Docs. Keep this repository focused on implementation, technical specifications, milestone contracts and review evidence. No shared Google Docs URL has been supplied.
+
 ## How we work
 
 - Coordinate a small task and exact files before editing. Use the roadmap ownership ledger; one editor per file at a time. Any teammate may use their preferred AI assistant. Students remain responsible for understanding and reviewing the changes.
@@ -32,7 +34,7 @@ FPGA implementation is optional. No API key, GPU, paid service or additional inf
 - Keep generated RTL execution blocked until an isolation policy is adopted and validated. The current lexical screen and timeouts are not a security sandbox. Never bypass the origin gate or trust a model's claimed pass.
 - Keep credentials, personal AI instructions, local environments and generated runs out of commits. Personal `AGENTS.md` and `CLAUDE.md` files are optional local configuration, not shared project requirements.
 - Run appropriate checks and report actual commands/results, including skips and limitations. Do not claim tests, model performance or faculty approval without evidence.
-- Record significant architectural changes in DECISIONS. Proposals remain proposals until adopted by the team. Preserve existing milestone definitions, the four official checkpoints, and historical review reports.
+- Record significant architectural changes in DECISIONS. Proposals remain proposals until adopted by the team. Follow current milestone definitions, preserve the four official checkpoint wording and historical review reports, and record explicit scope changes such as the required M7 FPGA demonstration.
 - Hand off changed files, validation and remaining work; release file ownership. Formal milestone reviews and correction summaries belong under `docs/reviews/` using unique filenames. Read the latest applicable report before corrections; an independent reviewer verifies fixes. No particular AI product is required for implementation or review.
 
 For M1, use the existing environment to run `.venv/bin/python -m pytest`. Real-Icarus tests are skipped when the tools are unavailable; skips are not passes. See README for setup and fixture commands.

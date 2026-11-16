@@ -263,3 +263,7 @@ id_ed25519
 # Personal AI instructions (local only; shared guidance is CONTRIBUTING.md)
 /AGENTS.md
 /CLAUDE.md
+
+# Semester schedules and weekly advisor reports are maintained in Google Docs
+/docs/SEMESTER_PLAN.md
+/docs/reports/

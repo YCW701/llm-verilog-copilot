@@ -1,0 +1,8 @@
+{
+  "adapter_id": "mock",
+  "adapter_version": "1",
+  "kind": "offline_mock",
+  "supported_settings": [],
+  "max_response_bytes": 1048576,
+  "provenance_policy": "reviewed_fixture_registry"
+}

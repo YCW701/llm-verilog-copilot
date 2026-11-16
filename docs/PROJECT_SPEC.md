@@ -13,6 +13,8 @@ This specification describes the intended full system and records the implemente
 
 The workspace was empty at the original planning baseline. Current status on November 11, 2026: M1 implements the offline Icarus verification harness and is technically approved with non-blocking issues. The application source and fixtures are preserved from local baseline commit `7b4fbbe`; current verification evidence is in the review history. Natural-language generation, providers, repair, benchmarks, and synthesis remain future work. The existing M2 plan is documentation only; its proposed tasks now align with four engineering roles. Named student assignments remain unresolved. The published M1 snapshot is `m1-baseline` at commit `e2e1066cebad8c12516818f813c08a71897f5d8e`, preserving the original local baseline and remote starter history.
 
+Current decision update (November 15, 2026): M1-D1–D6 are confirmed at the user's direction for the documented fixture scope. Claude's M2-A contract handoff is awaiting independent review; its proposed M2 choices remain unconfirmed. No application review is performed by this documentation update.
+
 ### Academic checkpoints and the current baseline gap
 
 The team supplied Professor Hang Liu's *Four LLM Capstone Projects*, Slide 7, “Four shared checkpoints,” as the academic timeline: **FALL · WEEK 6: Baseline runs**, **FALL · FINALS: Core system**, **SPRING · WEEK 8: Full evaluation**, and **SPRING · EXPO: Demo and report**. Exact deliverables and the M0–M7 mapping are maintained in [ROADMAP.md](ROADMAP.md#academic-checkpoints-and-milestone-mapping). The recurring instruction is: **“Each team updates a shared results table every two weeks, starting at the baseline.”** No exact calendar deadlines or checkpoint completion are inferred.
@@ -31,8 +33,9 @@ M1 verifies supplied team-authored RTL. It does not meet the first checkpoint's 
 | R6 | Compare one-shot generation and simulation-guided repair. | Same tasks, initial samples, verification conditions, and reported resource budgets. Include an independent resampling control where feasible. |
 | R7 | Measure pass@1, pass@k, and synthesis-based area/timing. | Defined sampling protocol, per-task outcomes, aggregate calculation, and mapped synthesis/timing reports with units and constraints. |
 | R8 | Use modular Python with interchangeable runtime LLM providers. | Provider-neutral controller and mock provider; at least two adapters pass contract tests. Live validation depends on access and must be labeled separately. |
+| R9 | Demonstrate a passing copilot-produced RTL candidate on a physical FPGA board (M7). | Recorded candidate identity and simulation pass; board/part/toolchain, constraints and reproducible build/programming instructions; observed hardware I/O against predefined expectations. User scope update, November 15, 2026; board and demo details remain open. |
 
-FPGA deployment is optional. Training/fine-tuning, a web application, autonomous multi-agent orchestration, a database, and cloud infrastructure are outside the initial baseline. They require a separate scope decision if later needed.
+FPGA board demonstration is **required** under the user's November 15, 2026 scope update (DECISIONS C17). Earlier descriptions of FPGA as optional are historical; no additional faculty instruction or hardware access is inferred. M7 planning must resolve board/tool access before implementation. Training/fine-tuning, a web application, autonomous multi-agent orchestration, a database, and cloud infrastructure are outside the initial baseline. They require a separate scope decision if later needed.
 
 ## 3. Inputs, outputs, and RTL constraints
 
@@ -71,7 +74,7 @@ Report requests, available token usage, wall time, model settings, failure categ
 
 Synthesize functionally passing candidates and the trusted reference under identical scripts, tool versions, target library/corner, top/parameters, and constraints. Report eligibility counts and synthesis failures so reporting only successful mappings cannot hide failures. Candidate selection must be predeclared, for example the first passing candidate per trajectory.
 
-Report mapped cell area with the library's documented units and static timing delay/slack with explicit time units, clock period, I/O constraints, and timing coverage. Generic gate/cell counts are a useful early proxy but do not satisfy mapped area/timing by themselves. Missing or unconstrained timing is unavailable, not zero. Combinational tasks require defined input-to-output constraints. Post-synthesis timing is an estimate, not measured FPGA or post-route performance. FPGA remains optional; synthesis-based area/timing remains required.
+Report mapped cell area with the library's documented units and static timing delay/slack with explicit time units, clock period, I/O constraints, and timing coverage. Generic gate/cell counts are a useful early proxy but do not satisfy mapped area/timing by themselves. Missing or unconstrained timing is unavailable, not zero. Combinational tasks require defined input-to-output constraints. Post-synthesis timing is an estimate, not measured FPGA or post-route performance. The required M7 FPGA demonstration is additional evidence; it does not replace synthesis-based area/timing or benchmark evaluation. Keep hardware observations distinct from post-synthesis/static-timing estimates.
 
 ## 5. Shared engineering and collaboration rules
 
@@ -91,7 +94,7 @@ These rules apply to all contributors and their chosen AI assistants. [CONTRIBUT
 
 ## 6. Completion criteria for the capstone baseline
 
-The baseline is complete when a documented local CLI can generate, simulate, repair, and evaluate tasks using these contracts; a frozen campaign on one selected benchmark produces one-shot and repair results; pass@1/pass@k and synthesis area/timing are reported with provenance; and another teammate can replay stored candidates without model access. This engineering completion criterion is separate from the four academic checkpoints and their supplied deliverables in ROADMAP. Numerical success targets and any requirements beyond that wording remain team/advisor questions.
+The baseline is complete when a documented local CLI can generate, simulate, repair, and evaluate tasks using these contracts; a frozen campaign on one selected benchmark produces one-shot and repair results; pass@1/pass@k and synthesis area/timing are reported with provenance; another teammate can replay stored candidates without model access; and M7 demonstrates an identified passing candidate on a physical FPGA with reproducible build/programming and observed I/O evidence. This engineering completion criterion is separate from the four academic checkpoints and their supplied deliverables in ROADMAP. Numerical success targets and any requirements beyond that wording remain team/advisor questions.
 
 ## 7. Reading guide and source notes
 
