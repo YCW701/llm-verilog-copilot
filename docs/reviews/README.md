@@ -2,7 +2,9 @@
 
 Latest applicable M1 review: **[M1_REVIEW_R4.md](M1_REVIEW_R4.md)** — **APPROVED WITH NON-BLOCKING ISSUES** for publication of the preserved trusted-fixture baseline. R4 independently reran the suite on November 11, 2026 and retains R3's scoped approval and minor follow-ups. Model-generated RTL execution stays gated; technical approval does not adopt proposed team decisions. M2 was not started by the review.
 
-The permanent workflow is defined identically in root [AGENTS.md](../../AGENTS.md) and [CLAUDE.md](../../CLAUDE.md). This index provides navigation; it does not replace report evidence or team decision records.
+Current shared guidance is in [CONTRIBUTING.md](../../CONTRIBUTING.md). Any teammate may implement or independently review with their preferred AI assistant. Personal instruction files are local/untracked; they do not define repository-wide tool assignments. This index provides navigation, not a replacement for report evidence or team decisions.
+
+Historical reports retain their original tool attribution and references. Their former root instruction files can be read at the November 11 snapshot: [AGENTS.md](https://github.com/YCW701/llm-verilog-copilot/blob/d9869b1707bf318e76ca6f11647f093ee73f9549/AGENTS.md) and [CLAUDE.md](https://github.com/YCW701/llm-verilog-copilot/blob/d9869b1707bf318e76ca6f11647f093ee73f9549/CLAUDE.md). Those links describe history, not current contribution requirements.
 
 ## Review reports
 
@@ -19,7 +21,7 @@ Outstanding issues in each row describe that review's snapshot, not a retrospect
 
 ## Implementation handoffs
 
-Implementation claims and ownership releases are also recorded in [ROADMAP.md](../ROADMAP.md); they are not independent approvals. After an assigned correction, Claude Code must save a unique handoff addressing the applicable report and add its link here. Keep implementation handoffs separate from independent review verdicts.
+Implementation claims and ownership releases are also recorded in [ROADMAP.md](../ROADMAP.md); they are not independent approvals. After an assigned correction, the implementer must save a unique handoff addressing the applicable report and add its link here. Keep implementation handoffs separate from independent review verdicts.
 
 | Milestone | Addresses | Date | Handoff filename | Claimed status (not independently verified) |
 | --- | --- | --- | --- | --- |
@@ -29,7 +31,8 @@ The handoff row preserves its submitted claims. Independent disposition is now r
 
 ## Maintaining this index
 
+- Save formal reviews automatically as uniquely named reports here. Include date, milestone/round, verdict, executed commands/results and skips, findings/severity, evidence, limitations and action items. Distinguish verified findings from assumptions, and track earlier issues as fixed, unresolved or deferred.
 - Add every new formal review with its milestone, round, report filename, verdict, and outstanding blockers; update the latest-applicable link.
 - Keep historical reports and their rows. Corrections and changed verdicts receive new uniquely named reports rather than edits to old reports.
 - Link correction handoffs separately, naming the review round they address. Do not mark an issue independently fixed solely from an implementation claim.
-- Claim this index and the exact new document paths through the existing ownership ledger before editing. Technical approval requires Codex's independent verification; major architectural decisions still require team approval.
+- Claim this index and the exact new document paths through the existing ownership ledger before editing. Technical approval requires independent verification; no particular AI product is required; major architectural decisions still require team approval.

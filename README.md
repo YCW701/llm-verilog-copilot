@@ -75,7 +75,7 @@ M1 is technically approved **with non-blocking issues** for its restricted fixtu
 llm-verilog-copilot/
 ├── README.md
 ├── pyproject.toml
-├── AGENTS.md / CLAUDE.md
+├── CONTRIBUTING.md                    # shared project/AI contribution guide
 ├── .gitignore / .gitattributes
 ├── src/verilog_copilot/
 │   ├── __init__.py / __main__.py
@@ -231,6 +231,6 @@ Group 62 consists of **four undergraduate ECE students** in **2026–2027**, adv
 3. **RTL Simulation & Verification:** simulator integration, checkers, error classification, integrity and execution safety.
 4. **Benchmarking, Evaluation & Synthesis:** benchmark adapters, metrics/comparisons, mapped area and timing.
 
-These are **proposals, not named assignments**. Every role includes implementation, testing, documentation and cross-review; see [TEAM_ROLES.md](docs/TEAM_ROLES.md) for boundaries. Codex initially plans/reviews/tests; Claude Code initially implements. Both follow the shared specification and exact-file ownership rules. Historical reviews are preserved, and technical approval does not replace team decisions or faculty assessment.
+These are **proposals, not named assignments**. Every role includes implementation, testing, documentation and cross-review; see [TEAM_ROLES.md](docs/TEAM_ROLES.md) for boundaries. Teammates may use their preferred AI assistant for any assigned task, following the shared specification and exact-file ownership rules. Personal assistant instructions stay local; [CONTRIBUTING.md](CONTRIBUTING.md) is the shared starting point. Historical reviews are preserved, and technical approval does not replace team decisions or faculty assessment.
 
-Key documents: [PROJECT_SPEC](docs/PROJECT_SPEC.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [ROADMAP](docs/ROADMAP.md), [DECISIONS](docs/DECISIONS.md), [review history](docs/reviews/README.md), and the aligned [AGENTS.md](AGENTS.md)/[CLAUDE.md](CLAUDE.md) instructions.
+Key documents: [PROJECT_SPEC](docs/PROJECT_SPEC.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [ROADMAP](docs/ROADMAP.md), [DECISIONS](docs/DECISIONS.md), [review history](docs/reviews/README.md), and the shared [contribution guide](CONTRIBUTING.md).

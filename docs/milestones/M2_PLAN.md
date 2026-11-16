@@ -8,9 +8,11 @@ Status: **Proposed implementation plan; M2 is not implemented by this task.**
 
 Planning revision: **November 11, 2026** — current team: **four undergraduate ECE students**, academic year **2026–2027**, faculty advisor **Professor Hang Liu**. Role labels and responsibilities below align with the current [TEAM_ROLES](../TEAM_ROLES.md) proposal; named assignments remain pending. Technical requirements, interfaces, security restrictions and M2-AC1–M2-AC12 are unchanged. The original date/baseline and inspection/handoff statements remain the November 8 planning record, not claims about this revision. The published M1 tag `m1-baseline` resolves to `e2e1066cebad8c12516818f813c08a71897f5d8e`; [R4](../reviews/M1_REVIEW_R4.md) records later publication verification.
 
+Contribution-guidance update: **November 15, 2026** — use the shared CONTRIBUTING guide with any AI assistant. Only contributor/tool assignment wording changes; M2 technical behavior, security restrictions and acceptance requirements are retained. The original author and historical review attribution remain unchanged.
+
 ## 1. Basis and intended result
 
-This plan follows [ROADMAP](../ROADMAP.md), [PROJECT_SPEC](../PROJECT_SPEC.md), [ARCHITECTURE](../ARCHITECTURE.md), [DECISIONS](../DECISIONS.md), [TEAM_ROLES](../TEAM_ROLES.md), and the [M1 R3 technical review](../reviews/M1_REVIEW_R3.md). Root [AGENTS.md](../../AGENTS.md) and [CLAUDE.md](../../CLAUDE.md) govern ownership, handoffs, and independent review.
+This plan follows [ROADMAP](../ROADMAP.md), [PROJECT_SPEC](../PROJECT_SPEC.md), [ARCHITECTURE](../ARCHITECTURE.md), [DECISIONS](../DECISIONS.md), [TEAM_ROLES](../TEAM_ROLES.md), and the [M1 R3 technical review](../reviews/M1_REVIEW_R3.md). [CONTRIBUTING.md](../../CONTRIBUTING.md) and PROJECT_SPEC section 5 govern shared ownership, handoffs and independent review. Personal AI instructions are not repository requirements.
 
 Local inspection confirmed a clean `main` at the supplied baseline commit before this planning task. M1 is technically approved with non-blocking issues. Its implementation choices M1-D1 through M1-D6 are still marked **proposed** in DECISIONS; the successful commit does not itself record team adoption. Some planning/status prose still says the repository is not initialized. The inspected Git state and the team's supplied baseline establish that it is now committed; this plan does not rewrite historical review reports or unrelated status text.
 
@@ -174,7 +176,7 @@ These commands are planning examples, not currently runnable:
   --mode generate-only --output runs/m2-replay
 ```
 
-There must be no `--unsafe`, `--skip-screen`, CLI-controlled trusted-origin override, arbitrary checker path, model-chosen output filename, or dynamic provider-import option. Providers and model labels are runtime application configuration, separate from Codex/Claude development-tool assignments.
+There must be no `--unsafe`, `--skip-screen`, CLI-controlled trusted-origin override, arbitrary checker path, model-chosen output filename, or dynamic provider-import option. Providers and model labels are runtime application configuration, separate from contributors' development-assistant choices.
 
 ## 9. Artifacts and metadata
 
@@ -230,7 +232,7 @@ Estimate: **roughly 1–2 working weeks**, subject to actual part-time availabil
 | **M2-D — Candidate artifacts and replayable evidence** | Role 4 Benchmarking, Evaluation & Synthesis / Role 1 | `generation_storage.py`; `tests/unit/test_generation_storage.py`; artifact/schema examples and lineage/provenance assertions. | M2-A; 1–2 days. No benchmark metric or synthesis implementation. |
 | **M2-E — Controller and CLI integration** | Role 1 AI Agent & Backend Engineering / Role 3 | `controller.py`, additive `cli.py`; `tests/unit/test_controller.py`, `tests/integration/test_generate_cli.py`; README examples and status updates. | M2-B/C/D; 1–2 days. Single provider call and public M1 verification only. |
 | **M2-F — Replay adapter and substitution checks** | Role 2 LLM Generation & Automated Repair / Role 4 | `providers/replay.py`; append contract cases to owned `test_providers.py`; integration cases added by the current owner of `test_generate_cli.py` after handoff. | M2-D and frozen request fingerprint; 0.5–1 day. No ownership overlap with M2-E tests. |
-| **M2-G — Acceptance and independent review** | All roles; Codex independently reviews | Execute acceptance matrix; save implementation handoff and independent review under `docs/reviews/`; update review history and release ledger claims. | Prior slices; allow 1–2 days for evidence/review and bounded corrections. |
+| **M2-G — Acceptance and independent review** | All roles; an independent reviewer verifies | Execute acceptance matrix; save implementation handoff and independent review under `docs/reviews/`; update review history and release ledger claims. | Prior slices; allow 1–2 days for evidence/review and bounded corrections. |
 
 Every slice includes implementation, behavior tests, subsystem documentation and a released-ownership handoff. Role 1 leads contract/integration documentation and controller tests; Role 2 maintains provider/prompt examples and adapter tests; Role 3 documents the interface/admission subset and supplies safety/real-Icarus evidence; Role 4 implements generation artifact storage against Role 1's agreed contract, documents metadata/replay examples and checks lineage/failure accounting. This delegated M2-D work does not transfer architectural ownership of shared storage contracts.
 
@@ -240,7 +242,7 @@ Role 4 also owns the one-shot metadata/replay invariants and failure-accounting 
 
 The paths above are planning assignments, not sufficient ledger claims. Before each slice, enumerate **every exact file**, including package `__init__.py`, individual JSON/text fixtures, docs, and tests; replace aggregate descriptions with actual paths. Role 3 owns creating/changing shared generation fixture data and hands off its frozen registry to Roles 2/4. Role 1 serializes `models.py`, `cli.py`, shared manifests/contracts and status-doc edits. Role 2 owns `test_providers.py`; cross-role additions use a sequential handoff. `rtl.py` has one editor even though it contains both old screening and new helpers.
 
-Human work may proceed on disjoint paths after interfaces freeze. Codex initially plans/reviews/tests, Claude Code initially implements only explicitly assigned slices. Do not launch multiple editing agents or let tools edit overlapping files merely because tasks are listed in parallel. Read-only review can overlap; fixes require ownership transfer. Claim ROADMAP/DECISIONS edits before changing them; preserve historical review reports and existing local runs.
+Human work may proceed on disjoint paths after interfaces freeze. Students may use any AI assistant for their assigned slices; implementation and independent review are not tied to a product. Do not launch multiple editing agents or let tools edit overlapping files merely because tasks are listed in parallel. Read-only review can overlap; fixes require ownership transfer. Claim ROADMAP/DECISIONS edits before changing them; preserve historical review reports and existing local runs.
 
 ## 12. Acceptance and test matrix
 
@@ -259,7 +261,7 @@ These checks are **planned**, not executed by this documentation task. Require b
 | **M2-AC9** | Failure and cancellation do not look like correctness. | Provider error/oversize/truncated output and unsupported interface stop appropriately; missing Icarus yields infrastructure/unknown; generation-only has successful generation stages but no functional pass; controller never retries; cancellation retains partial artifacts and existing signal semantics. |
 | **M2-AC10** | Artifacts preserve evidence and refuse collision. | Rerun to an existing output leaves it unchanged; prompt/raw response/candidate/execution copies have expected hashes; path traversal/symlink escapes rejected; source/checker unchanged; current revision/dirty state/source hashes recorded; incomplete artifacts not reported as a completed pass. |
 | **M2-AC11** | M1 compatibility and execution restrictions remain intact. | Existing baseline suite passes with real Icarus; no-Icarus suite reports explicit skips; original public `verify` command and origin gate work; CR/continuation/number-prefix/capture-error/cleanup regressions remain effective. No test-only bypass is imported by production generation code. |
-| **M2-AC12** | Handoff and reproducibility are reviewable. | README has executed offline examples, exact commands/results, known limitations and artifact locations. Claude saves a unique `M2_HANDOFF_R1.md` (or next unused name); Codex independently executes checks, saves `M2_REVIEW_R1.md`, updates review index, and gives a verdict. Proposed team decisions are not silently marked confirmed. |
+| **M2-AC12** | Handoff and reproducibility are reviewable. | README has executed offline examples, exact commands/results, known limitations and artifact locations. The implementer saves a unique `M2_HANDOFF_R1.md` (or next unused name); an independent reviewer executes checks, saves `M2_REVIEW_R1.md`, updates the review index, and gives a verdict. No particular AI product is required. Proposed team decisions are not silently marked confirmed. |
 
 ### Suggested implementation validation commands
 
@@ -295,9 +297,9 @@ The defaults above make the plan concrete; they are not recorded team decisions.
 
 ## 14. First assignment and completion handoff
 
-Recommended first Claude Code assignment: **M2-A, then the smallest M2-B mock slice**, after the relevant decisions/ownership are recorded. Produce neutral records, public task/prompt/request examples, a deterministic mock adapter and offline contract tests; do not begin a repair loop or a live API integration. Review those contracts before parallel module work.
+Recommended first implementation assignment: **M2-A, then the smallest M2-B mock slice**, after the relevant decisions/ownership are recorded. Produce neutral records, public task/prompt/request examples, a deterministic mock adapter and offline contract tests; do not begin a repair loop or a live API integration. Review those contracts before parallel module work.
 
-M2 is complete only after M2-AC1 through M2-AC12 have executed evidence, both proposed offline adapters satisfy the agreed contract gate, the public one-shot fixture path works, the generated-RTL gate remains closed, and Codex saves an independent technical review. Remaining limitations and any team-approved scope change must be explicit. A canned mock demonstration is engineering integration evidence, not completion of capstone efficacy evaluation.
+M2 is complete only after M2-AC1 through M2-AC12 have executed evidence, both proposed offline adapters satisfy the agreed contract gate, the public one-shot fixture path works, the generated-RTL gate remains closed, and an independent reviewer saves a technical review. Remaining limitations and any team-approved scope change must be explicit. A canned mock demonstration is engineering integration evidence, not completion of capstone efficacy evaluation.
 
 ### Original planning-task record (November 8, 2026)
 

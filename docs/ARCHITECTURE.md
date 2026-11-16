@@ -132,8 +132,7 @@ This is the proposed full-system layout from the planning baseline. M1 now suppl
 
 ```text
 Capstone/
-  AGENTS.md
-  CLAUDE.md
+  CONTRIBUTING.md                    # shared guidance, independent of AI product
   docs/{PROJECT_SPEC,ARCHITECTURE,ROADMAP,TEAM_ROLES,DECISIONS}.md
   pyproject.toml                       # implemented M1 packaging
   README.md                           # current setup, usage and status

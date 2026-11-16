@@ -49,6 +49,8 @@ Current planning and publication status (November 11, 2026): `main` was independ
 
 ## 2. First implementation assignment for Claude Code: M1
 
+**Historical M1 assignment:** the original tool-specific handoff below is preserved as a completed-milestone record. Current contributions follow [CONTRIBUTING.md](../CONTRIBUTING.md); any teammate may use their preferred AI. M2 is proposed and requires its own task assignment, decisions and file claim.
+
 **Objective:** verify a supplied, team-authored RTL file against a fixed miniature testbench using installed Icarus tools, and preserve structured evidence. Implement no LLM generation or repair loop in this milestone.
 
 Implemented M1 CLI behavior: `python -m verilog_copilot verify --rtl <path> --task <fixture_id> --output <run_dir>`. The original acceptance contract below is preserved for regression checks. The registered fixture bundle fixes the checker and its verdict rule.
@@ -78,7 +80,7 @@ Provide the exact changed-file list, contract changes, commands/outcomes, sample
 
 ## 3. Collaboration and file ownership ledger
 
-Both tools read [PROJECT_SPEC.md](PROJECT_SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [DECISIONS.md](DECISIONS.md) before work. Shared rules live in PROJECT_SPEC section 5. Human engineering ownership is in [TEAM_ROLES.md](TEAM_ROLES.md).
+Both tools read [PROJECT_SPEC.md](PROJECT_SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [DECISIONS.md](DECISIONS.md) before work. Shared rules live in PROJECT_SPEC section 5. Human engineering ownership is in [TEAM_ROLES.md](TEAM_ROLES.md). Shared contributor guidance is in [CONTRIBUTING.md](../CONTRIBUTING.md); personal AI instruction files are local/untracked. The completed ledger rows preserve earlier tool assignments as history, not requirements for future contributors.
 
 Before implementation, add a row with a task/slice, editor, exact files, and state. Updating this shared ledger is itself serialized. Proposed globs/directories are not an adequate claim when another editor may be active. Read-only review may overlap; writes may not. If ownership is uncertain, pause affected edits until the assigned editor releases them. Do not ask both tools to implement the same milestone concurrently.
 
@@ -98,6 +100,7 @@ Before implementation, add a row with a task/slice, editor, exact files, and sta
 | M1 GitHub publication and current project metadata | None (documentation editing released by Codex, 2026-11-11) | `README.md`, `.gitignore`, `AGENTS.md`, `CLAUDE.md`, `docs/PROJECT_SPEC.md`, `docs/TEAM_ROLES.md`, `docs/DECISIONS.md`, `docs/ROADMAP.md`, `docs/reviews/M1_REVIEW_R4.md`, `docs/reviews/README.md` | Documentation prepared and reviewed; 287 passed with Icarus, 239 passed / 48 skips without it, and 287 passed from a clean export. M1 source/tests and old reports unchanged; local/remote starter histories integrated without force. Git publication/tag execution remains part of the explicitly authorized task and is verified in the final handoff after completion. Existing M2 plan preserved; no M2 implementation. |
 | Professional README and official checkpoint mapping | None (released by Codex, 2026-11-11) | `README.md`, `docs/ROADMAP.md` (this ownership row only) | Completed: documented inspected M1 implementation and limitations; independently checked module help/version, console help, and correct/mismatch/syntax/timeout CLI cases; mapped unchanged internal milestones to the exact four faculty checkpoints supplied by the team. Historical full-suite evidence is cited, not claimed rerun. Reference documents were examples only; no application changes, M2 implementation, commit or push. |
 | Four-student planning and academic checkpoint alignment | None (documentation editing released by Codex, 2026-11-11) | `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/PROJECT_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/TEAM_ROLES.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/milestones/M2_PLAN.md` | Completed documentation: current four-student proposal, checkpoint mapping, baseline gap and bounded next steps. Consistency checks passed for 75 local links/anchors, matching agent contracts, unchanged M0–M7 definitions/M1 records and all 12 M2 acceptance rows; source/tests/fixtures/config and historical reviews are byte-unchanged. No application suite rerun or M2 implementation. Existing local/remote baseline tag verified unchanged before publication. The authorized normal documentation commit/push and remote verification are reported in the final handoff. |
+| Shared contributor guide and private AI instructions | None (editing released by Codex, 2026-11-15) | `.gitignore`, `CONTRIBUTING.md`, `README.md`, `docs/PROJECT_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/TEAM_ROLES.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/milestones/M2_PLAN.md`, `docs/reviews/README.md` (current guidance only; historical rows preserved); Git tracking only for `AGENTS.md` and `CLAUDE.md` (local bytes preserved) | Completed guidance: concise shared project/task instructions for any teammate/AI; personal files retained unchanged locally and excluded from tracking. Passed 82 active local link/anchor checks, Markdown/whitespace checks, and preservation checks for M0–M7, M1 records, M2 technical behavior, source/tests/fixtures and historical reports. No application tests rerun or M2 implementation. Normal commit/push and remote/tag verification are reported in the final handoff; history is not rewritten. |
 
 The ledger is coordination, not an OS lock. The person starting each session must ensure there is only one active editor for its files. Reclaim stale rows only after confirming the prior editor has stopped; never infer release from elapsed time alone.
 
@@ -114,7 +117,7 @@ The ledger is coordination, not an OS lock. The person starting each session mus
 
 ## 5. Follow-up backlog
 
-These tasks are recorded, not assigned. Each needs a separate assignment and an exact-file claim in section 3. Each also needs an implementation handoff under `docs/reviews/`, and Codex must verify it against the acceptance text below (R3 section 9). If a task is deferred past its "needed before" point, record that disposition explicitly.
+These tasks are recorded, not assigned. Each needs a separate assignment and an exact-file claim in section 3. Each also needs an implementation handoff under `docs/reviews/`, and an independent reviewer must verify it against the acceptance text below (R3 section 9). No specific AI product is required for that review. If a task is deferred past its "needed before" point, record that disposition explicitly.
 
 | ID | Source | Task | Severity | Needed before | Acceptance (from R3 section 6) | State |
 | --- | --- | --- | --- | --- | --- | --- |

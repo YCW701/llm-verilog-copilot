@@ -75,10 +75,10 @@ Report mapped cell area with the library's documented units and static timing de
 
 ## 5. Shared engineering and collaboration rules
 
-These rules apply equally to Codex, Claude Code, and human contributors.
+These rules apply to all contributors and their chosen AI assistants. [CONTRIBUTING.md](../CONTRIBUTING.md) is the concise shared entry point; personal assistant preferences are local configuration.
 
-1. Work in the existing `Capstone` root. Preserve unrelated files and local changes; do not create a nested project. GitHub publication and Git metadata changes require explicit task authorization. On November 11, 2026 the team authorized integrating M1 into `YCW701/llm-verilog-copilot`, committing and pushing `main`, then creating/pushing `m1-baseline` after branch-push verification. The subsequent four-student planning task authorizes a documentation-only commit and push to `main`, preserving the existing `m1-baseline` tag and history. Neither publication assignment authorizes later-milestone implementation.
-2. Codex initially owns architecture, planning, review, and testing; Claude Code initially owns implementation. Either may take another role when explicitly assigned. These development tools are distinct from the application's runtime LLM providers.
+1. Work in the existing repository root. Preserve unrelated files and local changes; do not create a nested project. Publish only within the assigned task, without rewriting history or moving the existing `m1-baseline` tag.
+2. Students may use any AI assistant for planning, implementation, testing or review. Assign work by subsystem and task, not AI product. Development assistants are distinct from the application's interchangeable runtime LLM providers; students own the output and decisions.
 3. Before editing, claim a milestone and its exact file paths in the ownership table in [ROADMAP.md](ROADMAP.md). One active editor per file, including shared models, configuration, documentation, and tests. Use sequential handoffs for overlapping work. Do not launch additional editing agents without an explicit assignment and disjoint ownership.
 4. Use small milestones with concrete acceptance evidence. Change shared interfaces through the architecture and decision record; avoid speculative frameworks, dependencies, or infrastructure.
 5. Follow the boundaries in [ARCHITECTURE.md](ARCHITECTURE.md). Provider SDKs stay inside provider adapters; benchmark parsing stays in benchmark adapters; process execution stays in the tool runner.
@@ -96,9 +96,9 @@ The baseline is complete when a documented local CLI can generate, simulate, rep
 ## 7. Reading guide and source notes
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): components, data contracts, dependencies, and artifacts.
-- [ROADMAP.md](ROADMAP.md): staged implementation and the first Claude Code task.
+- [ROADMAP.md](ROADMAP.md): staged implementation, checkpoint mapping and file coordination; the original M1 assignment is retained as history.
 - [TEAM_ROLES.md](TEAM_ROLES.md): four proposed student ownership roles covering the engineering responsibilities and independent reviews.
 - [DECISIONS.md](DECISIONS.md): confirmed decisions, proposals, and open questions.
-- Root [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md): tool-specific entry points into this shared specification.
+- Root [CONTRIBUTING.md](../CONTRIBUTING.md): shared project guidance and a task brief for any AI assistant. Personal assistant instruction files are local and untracked.
 
 Benchmark selection notes, checked November 8, 2026: [VerilogEval's README](https://github.com/NVlabs/verilog-eval/blob/main/README.md) describes a `spec-to-rtl` task and a v12 Icarus setup; its published V2 reporting emphasizes pass@1, so this project's extra pass@k analysis must be labeled as a project extension. [RTLLM's README](https://github.com/hkust-zhiyao/RTLLM/blob/main/README.md) describes reference RTL, testbenches, and synthesis evaluation, including VCS-oriented instructions. Portability to our open-source simulation flow must be demonstrated. Pin a concrete revision rather than depending on a moving branch.
