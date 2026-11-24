@@ -1,0 +1,104 @@
+{
+  "task_id": "adder4",
+  "candidate_sha256": "f9974f58b4182d3c06d3a9ab928dc604474e854ed12bf820f214e748f658abce",
+  "candidate_origin": "model_generated",
+  "blocked_reason": null,
+  "rtl_screen": "ok",
+  "policy_violations": [],
+  "compile": {
+    "status": "failed",
+    "tool_version": "Icarus Verilog version 13.0 (stable)",
+    "process": {
+      "argv": [
+        "iverilog",
+        "-g2005",
+        "-s",
+        "tb_adder4",
+        "-o",
+        "sim.vvp",
+        "candidate.v",
+        "trusted/tb_adder4.v"
+      ],
+      "cwd": "/work/scratch",
+      "exit_code": 1,
+      "signal": null,
+      "duration_s": 0.05,
+      "timed_out": false,
+      "stdout_path": "compile.stdout.log",
+      "stderr_path": "compile.stderr.log",
+      "stdout_bytes": 0,
+      "stderr_bytes": 64,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "spawn_error": null,
+      "capture_errors": []
+    },
+    "version_probe": null,
+    "message": ""
+  },
+  "simulation": {
+    "status": "not_run",
+    "tool_version": null,
+    "process": null,
+    "version_probe": null,
+    "message": ""
+  },
+  "checker": null,
+  "verdict": "fail",
+  "failure_category": "compile_error",
+  "message": "illustrative compile error",
+  "receipt": {
+    "receipt_id": "rcpt-00000000000000050000000000000000",
+    "profile_id": "example-icarus-worker",
+    "profile_sha256": "941980eee831d4a19ce742e4d2a503d2529a3ac0f0f36c1f618bdb59a2628935",
+    "policy_version": "1",
+    "image_digest": "e9541538c6654c6c87668e939b94ac33bf1d96b32415ec978df09fdba67106a6",
+    "iverilog_version": "Icarus Verilog version 13.0 (stable)",
+    "vvp_version": "Icarus Verilog runtime version 13.0 (stable)",
+    "candidate_sha256": "f9974f58b4182d3c06d3a9ab928dc604474e854ed12bf820f214e748f658abce",
+    "staged_candidate_sha256": "f9974f58b4182d3c06d3a9ab928dc604474e854ed12bf820f214e748f658abce",
+    "trusted_files": [
+      {
+        "path": "trusted/tb_adder4.v",
+        "sha256": "227e16bf2d9cc640da6a4e07f58473ededc289c13abea0164f2779bb23824ffc"
+      }
+    ],
+    "trusted_files_after": [
+      {
+        "path": "trusted/tb_adder4.v",
+        "sha256": "227e16bf2d9cc640da6a4e07f58473ededc289c13abea0164f2779bb23824ffc"
+      }
+    ],
+    "enforced": {
+      "cpus": 1.0,
+      "memory_bytes": 536870912,
+      "swap_bytes": 0,
+      "pids_limit": 64,
+      "scratch_bytes": 268435456,
+      "wall_deadline_s": 45.0,
+      "network_disabled": true,
+      "read_only_root": true,
+      "run_as_non_root": true,
+      "capabilities_dropped": true,
+      "no_new_privileges": true
+    },
+    "imported_files": [
+      {
+        "path": "compile.stdout.log",
+        "sha256": "2f0404cbab130be38289b3fd837d6c5d8c6e64863052f46e43f065fb4d24b6e1"
+      },
+      {
+        "path": "compile.stderr.log",
+        "sha256": "268123bebe35ab40ace4add4d5e8b003677b9d3c02c52a415ad3b9c6e41177df"
+      }
+    ],
+    "cleanup_ok": true,
+    "started_at": "2026-11-23T00:00:00+00:00",
+    "duration_s": 1.5,
+    "issued_by": "host",
+    "isolated_schema_version": "1"
+  },
+  "started_at": "2026-11-23T00:00:00+00:00",
+  "duration_s": 1.5,
+  "isolated_schema_version": "1"
+}

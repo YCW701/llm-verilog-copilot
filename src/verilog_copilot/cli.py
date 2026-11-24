@@ -1,8 +1,21 @@
-"""Command-line interface for the M1 offline verification harness.
+"""Command-line interface for trusted verification, offline one-shot generation
+and offline bounded repair.
+
+Commands: ``verify`` (team-authored RTL against a registered checker),
+``generate`` (one offline mock or replayed candidate) and ``repair`` (one bounded
+repair trajectory scripted by a reviewed fixture sequence, M3-E2). For
+``repair`` the exit code follows the trajectory's final verdict: a repair that
+reaches a verified pass exits 0; a budget, repeat or non-repairable stop after a
+definite failure exits 1; an unknown final outcome (timeout, missing tool,
+provider failure, blocked provenance) exits 3. An interrupted ``repair`` still
+exits 130/143/129, and its message reports what the output directory actually
+holds: no run directory, partial artifacts with no result, a published result
+that inspects complete (the signal arrived after completion), or a result that
+does not inspect complete.
 
 Exit codes:
   0  functional pass confirmed by the trusted checker
-  1  definite design failure (compile error or checker-reported mismatch)
+  1  definite failure (generation, interface, policy, compile or checker outcome)
   2  usage/configuration error (bad arguments, unknown task, existing output)
   3  verdict unknown (timeout, inconclusive checker, missing tool, infrastructure)
   130 interrupted by Ctrl-C (SIGINT); 143 SIGTERM; 129 SIGHUP. Child process
@@ -27,8 +40,17 @@ from pathlib import Path
 from typing import Sequence
 
 from verilog_copilot import __version__
-from verilog_copilot.benchmarks import local_fixtures
-from verilog_copilot.models import SCHEMA_VERSION, CandidateOrigin, Verdict, VerificationResult, to_jsonable
+from verilog_copilot.benchmarks import generation_registry, local_fixtures, local_tasks, repair_sequences
+from verilog_copilot.config import ConfigError, GenerationConfig, validate_generation_config
+from verilog_copilot.controller import VerificationContext, run_one_shot
+from verilog_copilot.generation_storage import OutputDirectoryError
+from verilog_copilot.models import SCHEMA_VERSION, CandidateOrigin, GenerationMode, Verdict, VerificationResult, to_jsonable
+from verilog_copilot.prompts import PromptError
+from verilog_copilot.providers.mock import MockProvider
+from verilog_copilot.providers.replay import ReplayProvider
+from verilog_copilot.repair_controller import RepairContext, run_repair
+from verilog_copilot.repair_models import RepairConfig
+from verilog_copilot.repair_storage import inspect_repair_run
 from verilog_copilot.storage import OutputExistsError, create_run_dir, write_json_exclusive
 from verilog_copilot.tools.icarus import find_tools
 from verilog_copilot.tools.simulation import SimulationLimits, verify
@@ -77,7 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
     defaults = SimulationLimits()
     parser = argparse.ArgumentParser(
         prog="verilog-copilot",
-        description="LLM Copilot for Verilog Design -- M1 offline verification harness.",
+        description="LLM Copilot for Verilog Design -- offline verification, mock generation and replay.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -101,6 +123,25 @@ def build_parser() -> argparse.ArgumentParser:
                    help=f"cap per captured stream (default {defaults.max_log_bytes})")
     v.add_argument("--iverilog", default=None, metavar="PATH", help="Explicit iverilog executable (default: PATH lookup).")
     v.add_argument("--vvp", default=None, metavar="PATH", help="Explicit vvp executable (default: PATH lookup).")
+    g = sub.add_parser("generate", help="Generate one candidate using an offline mock or recorded response.")
+    g.add_argument("--task", required=True, choices=local_tasks.task_ids(), help="Registered public task ID.")
+    g.add_argument("--provider", required=True, choices=("mock", "replay"), help="Offline provider.")
+    source = g.add_mutually_exclusive_group(required=True)
+    source.add_argument("--case", choices=generation_registry.case_ids(),
+                        help="Reviewed mock response case ID for --provider mock.")
+    source.add_argument("--record", type=Path, help="Original response.json in a completed run for --provider replay.")
+    g.add_argument("--model-label", default="offline-mock", help="Original request model label (default: offline-mock).")
+    g.add_argument("--mode", required=True, choices=("verify", "generate-only"),
+                   help="Verify reviewed RTL or save the generated candidate for inspection.")
+    g.add_argument("--output", required=True, type=Path, help="New run directory (must not exist).")
+    g.add_argument("--compile-timeout", type=_timeout, default=defaults.compile_timeout_s, metavar="SECONDS")
+    g.add_argument("--sim-timeout", type=_timeout, default=defaults.simulation_timeout_s, metavar="SECONDS")
+    g.add_argument("--max-log-bytes", type=_log_bytes, default=defaults.max_log_bytes, metavar="BYTES")
+    rp = sub.add_parser("repair", help="Run one bounded offline repair trajectory for a reviewed fixture sequence.")
+    rp.add_argument("--task", required=True, choices=local_tasks.task_ids(), help="Registered public task ID.")
+    rp.add_argument("--sequence", required=True, choices=repair_sequences.sequence_ids(),
+                    help="Reviewed repair fixture sequence; its repair limits are used unchanged.")
+    rp.add_argument("--output", required=True, type=Path, help="New run directory (must not exist).")
     return parser
 
 
@@ -183,6 +224,86 @@ def _cmd_verify(args: argparse.Namespace, argv: Sequence[str]) -> int:
     return EXIT_UNKNOWN
 
 
+def _cmd_generate(args: argparse.Namespace) -> int:
+    mode = GenerationMode.GENERATE_ONLY if args.mode == "generate-only" else GenerationMode.VERIFY
+    config = GenerationConfig(task_id=args.task, provider=args.provider, model_label=args.model_label, mode=mode,
+                              output_dir=args.output, mock_case_id=args.case, replay_source=args.record,
+                              simulation=SimulationLimits(compile_timeout_s=args.compile_timeout,
+                                                          simulation_timeout_s=args.sim_timeout,
+                                                          max_log_bytes=args.max_log_bytes))
+    task = local_tasks.get_task_spec(args.task)
+    context = None if mode is GenerationMode.GENERATE_ONLY else VerificationContext(
+        local_fixtures.get_bundle(args.task), find_tools())
+    try:
+        validate_generation_config(config)
+        provider = MockProvider(config.mock_case_id) if config.provider == "mock" else ReplayProvider(config.replay_source)
+        result = run_one_shot(task, provider, config, context)
+    except (ConfigError, PromptError, OutputExistsError, OutputDirectoryError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    print(f"task:      {result.task_id}")
+    print(f"verdict:   {result.verdict.value}")
+    print(f"category:  {result.category}")
+    for stage in result.stages:
+        print(f"{stage.stage.value:12} {stage.status.value}")
+    print(f"artifacts: {args.output.resolve()}")
+    return {Verdict.PASS: EXIT_PASS, Verdict.FAIL: EXIT_FAIL, Verdict.UNKNOWN: EXIT_UNKNOWN}[result.verdict]
+
+
+def _report_repair_interruption(output: Path, what: str) -> None:
+    """Describe an interrupted ``repair`` by what was actually saved, not by
+    where the signal landed (review M3E2-R1-N2): a signal may arrive after
+    ``result.json`` was published. Read-only; a further signal during the check
+    falls back to a neutral message."""
+    try:
+        inspection = inspect_repair_run(output)
+        if inspection.complete:
+            state = ("the repair run had already completed: result.json was written and inspects complete; "
+                     f"artifacts in {output}")
+        elif "result.json" in inspection.files:
+            state = ("result.json is present but the run does not inspect complete; check the artifacts in "
+                     f"{output} before use")
+        elif not inspection.files and not Path(output).is_dir():
+            state = f"repair run incomplete, no result written; no run directory at {output}"
+        else:
+            state = f"repair run incomplete, no result written; partial artifacts in {output}"
+    except (KeyboardInterrupt, _TerminationRequested):
+        state = f"saved state not determined; inspect {output} before use"
+    print(f"{what}: {state}", file=sys.stderr)
+
+
+def _cmd_repair(args: argparse.Namespace) -> int:
+    sequence = repair_sequences.get_sequence(args.sequence)
+    task = local_tasks.get_task_spec(args.task)
+    config = RepairConfig(task_id=args.task, provider="mock", model_label="offline-mock", output_dir=args.output,
+                          fixture_sequence_id=args.sequence, limits=sequence.limits)
+    try:
+        context = RepairContext(local_fixtures.get_bundle(args.task), find_tools())
+        outcome = run_repair(task, config, context)
+        result = outcome.result
+        print(f"task:      {result.task_id}")
+        print(f"sequence:  {args.sequence}")
+        print(f"stop:      {result.stop_reason.value}")
+        print(f"verdict:   {result.final_verdict.value}")
+        print(f"category:  {result.final_category}")
+        print(f"calls:     {result.provider_calls} (repairs {result.repairs_invoked}, "
+              f"prepared but not sent {result.prepared_not_invoked})")
+        for attempt in result.attempts:
+            detail = attempt.category if attempt.category is not None else getattr(attempt.halt_reason, "value", "-")
+            print(f"attempt {attempt.attempt_index}: {attempt.outcome.value:11} {detail}")
+        print(f"artifacts: {outcome.run_root}")
+        return {Verdict.PASS: EXIT_PASS, Verdict.FAIL: EXIT_FAIL, Verdict.UNKNOWN: EXIT_UNKNOWN}[result.final_verdict]
+    except (ConfigError, OutputExistsError, OutputDirectoryError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except KeyboardInterrupt:
+        _report_repair_interruption(args.output, "interrupted")
+        return EXIT_INTERRUPTED
+    except _TerminationRequested as exc:
+        _report_repair_interruption(args.output, f"terminated by signal {exc.signum}")
+        return 128 + exc.signum
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     args = build_parser().parse_args(argv)
@@ -193,6 +314,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "verify":
             return _cmd_verify(args, argv)
+        if args.command == "generate":
+            return _cmd_generate(args)
+        if args.command == "repair":
+            return _cmd_repair(args)
     except KeyboardInterrupt:
         print("interrupted: run incomplete, no verdict written", file=sys.stderr)
         return EXIT_INTERRUPTED

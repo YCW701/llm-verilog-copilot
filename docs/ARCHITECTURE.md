@@ -8,7 +8,15 @@ Current planning update (November 11, 2026): Group 62 has **four undergraduate E
 
 Decision update (November 15, 2026): the user adopted M1-D1–D6, including the implemented verifier signature, schema 3 and the documented M1 deviations. Earlier dated pending statements above are historical. M2-A draft records/configuration have been handed off for independent review; M2 generation/repair remains incomplete. The user also requires a physical FPGA demonstration in M7 (DECISIONS C17).
 
-Current M2-A review (November 16, 2026): the draft records/configuration are delivered, but [R2](reviews/M2A_CONTRACTS_REVIEW_R2.md) remains **CHANGES REQUIRED** for I1–I4. No generation/provider/controller implementation is claimed, and M2-P1–P5 remain proposed.
+Current M2-A review and adoption (November 16, 2026): [R4](reviews/M2A_CONTRACTS_REVIEW_R4.md) is **APPROVED WITH NON-BLOCKING ISSUES** for records/configuration only. Original I1–I4/N1 and M2A-R3-I1 are independently verified fixed. The user accepted M2-P1–P5, including ANSI-only initial interfaces and single-hop replay; see DECISIONS section 7. The public task/registry, prompt builder and mock provider now exist; extraction and ANSI interface validation are implemented and reviewed; generation storage is implemented and reviewed. The mock controller and generation CLI passed independent review. Replay is implemented and awaiting review. Full M2 remains incomplete and model-generated RTL execution remains blocked.
+
+Current M2-B review (November 16, 2026): [R2](reviews/M2B_MOCK_REVIEW_R2.md) is **APPROVED WITH NON-BLOCKING ISSUES** for the delivered public task/registry, prompt and mock slice. M2B-R1-I1 is independently verified fixed: filesystem errors now normalize without swallowing cancellation. Fresh results: 588 passed with Icarus, 540 passed / 48 labeled skips without, 106 focused passes and 13 independent probe/control passes. Next: remaining M2-C extraction/interface and M2-D storage, then M2-E controller/CLI and M2-F replay. Full M2 remains incomplete; generated-RTL execution remains blocked.
+
+Current M2-C review (November 22, 2026) is **APPROVED WITH NON-BLOCKING ISSUES**. The decimal-range exception, escaped-top classification, quadratic duplicate scan and surrogate-text validator issue are verified fixed. The full suite passed 720 tests with Icarus and 672 with 48 skips without it. [M2-C review R2](reviews/M2C_EXTRACTION_REVIEW_R2.md).
+
+The November 22 M2-D R4 re-review is **APPROVED WITH NON-BLOCKING ISSUES**. Inspection containment and malformed-reference fixes are verified. Independent results were 816 passed with Icarus, 768 passed and 48 skipped without it, and all 14 prior probes passed. [M2-D review R4](reviews/M2D_STORAGE_REVIEW_R4.md).
+
+M2 passed technical acceptance **with non-blocking issues** for offline mock generation and single-hop replay. The M2-G review covers acceptance across the controller, providers, artifact store and existing M1 verifier. [M2 technical review](reviews/M2_REVIEW_R1.md).
 
 ## 1. System flow
 
@@ -97,6 +105,10 @@ Simulation contract: `verify(candidate, verification_bundle, limits) -> verifica
 
 One-shot uses the same path with `r=0`. Independent samples have distinct sample IDs and no shared repair history. Evaluation can replay verification of stored candidates without contacting any model. Identical initial candidates can share saved verification evidence only when candidate, checker, toolchain, and configuration hashes match.
 
+**Replay boundary.** Replay reads the layout, manifest provider identity and fingerprint, result IDs and artifact references, and the full request and response records. It validates the matching fields and hashes needed for replay under byte limits. Use `inspect_run` separately to check whole-run evidence, including artifacts replay leaves unread. Replay reads through directory descriptors on POSIX and refuses symlinks inside the source run and non-regular records. These reads enforce path containment, while hashes link the bytes that were read. The response stores the original run ID and response identity. The input path stays local. Generate-only playback of a recorded mock records `failed` at provenance with `provenance_blocked` and no origin. It can save RTL with an overall `generation_only` and `unknown` outcome. Verify mode still stops at the provenance failure.
+
+**Historical playback records.** Before the pre-M3 correction batch, generate-only mock replay could record provenance `ok` with no origin. Preserve those runs as recorded. `inspect_run` verifies layout and hashes. Evaluation consumers must also check outcome and candidate origin and apply semantic validation appropriate to the producing code version. A provenance stage label alone cannot authorize execution or establish correctness. [M2 correction review](reviews/M2_REVIEW_R2.md).
+
 ## 5. Execution and data boundaries
 
 - Use explicit executable paths/argument lists with `shell=False`. Validate path containment and fixed filenames; a model cannot choose output paths, flags, includes, or top-level execution commands.
@@ -165,6 +177,8 @@ Propose [Yosys](https://github.com/YosysHQ/yosys) for synthesis and [OpenSTA](ht
 
 ## 9. Required M7 hardware demonstration boundary
 
+The user reported a faculty requirement for a **physical FPGA demonstration in fall M3** on November 22, 2026 (DECISIONS C20). Apply this hardware boundary during M3, with M7 retaining the final hardware demonstration. The section heading is retained for existing references.
+
 Plan a board-specific wrapper, pin/clock/reset constraints, synthesis/implementation/programming steps and an observable I/O check for an identified, simulation-passing copilot candidate. Preserve the verified core and its hash; keep board adaptation explicit and verify any core change again. Board scripts and wrappers are separate from provider/prompt logic and the benchmark oracle. No FPGA modules or tool installation are introduced by this planning update.
 
-Before implementation, resolve board/part availability, toolchain/license access, interface and electrical/clock requirements, expected I/O cases, programming access and demo event/date (Q11). Required evidence includes candidate-to-bitstream provenance, build/timing reports, programming instructions and observations against predefined expectations. A bitstream build or simulator run alone does not complete the physical demonstration. FPGA results do not replace benchmark pass metrics, mapped-area/static-timing reporting or host execution isolation.
+During M3, resolve board/part availability, toolchain/license access, build host, interface and electrical/clock requirements, expected I/O cases, programming access and demo event/date (Q11). First qualify a known-good board smoke test, then integrate a verified copilot candidate. Proposed workflow: a team member initiates the fixed board build and programming steps after verification. Record tool versions, source/core and bitstream hashes, constraints, build/timing reports, programming steps and observed physical I/O against predefined expectations. No autonomous programming is required by this plan. FPGA results do not replace benchmark evaluation, M5 mapped-area/static-timing work or host execution isolation. Isolate synthesis/implementation of actual model-generated RTL as well as its simulation before running those tools.

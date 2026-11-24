@@ -1,8 +1,8 @@
 """Validated configuration for one M2 offline generation run (generation schema "1").
 
-DRAFT CONTRACT (M2-A), pending team adoption of M2-P1 (allowed providers) and
-M2-P5 (limits and settings) and independent review. Defaults live in the
-tagged tables below so a team change edits one table and its test.
+M2-A contract: M2-P1 (allowed providers) and M2-P5 (limits and settings) were
+adopted November 16, 2026; DECISIONS section 7. Defaults live in the tagged tables below, so a recorded
+change edits one table and its test.
 
 Configuration is explicit: nothing is read from the environment, there is no
 implicit live fallback, and there is no field for credentials. Unknown keys are
@@ -23,18 +23,18 @@ from verilog_copilot.models import GenerationMode, ProviderKind, is_safe_id
 from verilog_copilot.rtl import MAX_REPORTED_VIOLATIONS
 from verilog_copilot.tools.simulation import SimulationLimits
 
-# M2-P1 (proposed): the only adapters an M2 configuration may select. A live
+# M2-P1 (adopted): the only adapters an M2 configuration may select. A live
 # adapter (DECISIONS C16) needs its own assignment and access decision first.
 ALLOWED_PROVIDERS: dict[str, ProviderKind] = {
     "mock": ProviderKind.OFFLINE_MOCK,
     "replay": ProviderKind.OFFLINE_REPLAY,
 }
 
-# M2-P5 (proposed): generation settings each built-in adapter supports. None:
+# M2-P5 (adopted): generation settings each built-in adapter supports. None:
 # no implicit temperature/seed support and no fake sampling controls.
 SUPPORTED_SETTINGS: dict[str, tuple[str, ...]] = {"mock": (), "replay": ()}
 
-# M2-P5 (proposed): the one-shot policy is fixed in M2, not tunable.
+# M2-P5 (adopted): the one-shot policy is fixed in M2, not tunable.
 FIXED_RUN_POLICY: dict[str, int] = {
     "provider_calls": 1,
     "transport_retries": 0,
@@ -50,7 +50,7 @@ _MODEL_LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/+-]{0,127}")
 
 @dataclass(frozen=True)
 class GenerationLimits:
-    """M2-P5 (proposed) byte and count budgets. Size limits may be lowered but
+    """M2-P5 (adopted) byte and count budgets. Size limits may be lowered but
     not raised above these defaults without a recorded decision."""
 
     max_task_bytes: int = 64 * 1024
@@ -110,7 +110,7 @@ def _check_limits(limits: GenerationLimits) -> list[str]:
         value, ceiling = getattr(limits, name), getattr(DEFAULT_LIMITS, name)
         if not _is_int(value) or not 0 < value <= ceiling:
             problems.append(f"limits.{name} must be an integer in [1, {ceiling}]")
-    if limits.max_diagnostics != MAX_REPORTED_VIOLATIONS:
+    if limits.max_diagnostics != MAX_REPORTED_VIOLATIONS or not _is_int(limits.max_diagnostics):
         problems.append(f"limits.max_diagnostics is fixed at {MAX_REPORTED_VIOLATIONS}")
     for name, required in FIXED_RUN_POLICY.items():
         if getattr(limits, name) != required or not _is_int(getattr(limits, name)):
@@ -141,7 +141,10 @@ def check_generation_config(config: GenerationConfig) -> list[str]:
     problems = []
     if not is_safe_id(config.task_id):
         problems.append(f"task_id {config.task_id!r} is not a safe identifier")
-    if config.provider not in ALLOWED_PROVIDERS:
+    # Type-check before membership tests: an unhashable value (e.g. a JSON list)
+    # must become a ConfigError, not a TypeError (review M2A-R1-I1).
+    provider = config.provider if isinstance(config.provider, str) else None
+    if provider not in ALLOWED_PROVIDERS:
         problems.append(f"provider {config.provider!r} is not allowed in M2 "
                         f"(allowed: {', '.join(sorted(ALLOWED_PROVIDERS))})")
     if not isinstance(config.model_label, str) or not _MODEL_LABEL_RE.fullmatch(config.model_label):
@@ -150,12 +153,12 @@ def check_generation_config(config: GenerationConfig) -> list[str]:
         problems.append("mode must be a GenerationMode")
     if not isinstance(config.output_dir, Path) or config.output_dir == Path():
         problems.append("output_dir must be a non-empty path")
-    if config.provider == "mock":
+    if provider == "mock":
         if not is_safe_id(config.mock_case_id):
             problems.append("mock provider requires a safe mock_case_id")
         if config.replay_source is not None:
             problems.append("mock provider does not take replay_source")
-    elif config.provider == "replay":
+    elif provider == "replay":
         if not isinstance(config.replay_source, Path) or config.replay_source == Path():
             problems.append("replay provider requires replay_source")
         if config.mock_case_id is not None:
@@ -163,8 +166,8 @@ def check_generation_config(config: GenerationConfig) -> list[str]:
     if not isinstance(config.settings, tuple) or not all(
             isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], str) for item in config.settings):
         problems.append("settings must be a tuple of (name, value) pairs")
-    elif config.provider in SUPPORTED_SETTINGS:
-        supported = SUPPORTED_SETTINGS[config.provider]
+    elif provider in SUPPORTED_SETTINGS:
+        supported = SUPPORTED_SETTINGS[provider]
         rejected = sorted(name for name, _ in config.settings if name not in supported)
         if rejected:
             problems.append(f"unsupported settings for {config.provider}: {', '.join(rejected)} "
@@ -219,8 +222,8 @@ def load_generation_config(mapping: Mapping[str, Any]) -> GenerationConfig:
                 raise ConfigError([f"{name} must be a string path"])
             values[name] = Path(values[name])
     settings = values.get("settings", {})
-    if not isinstance(settings, Mapping):
-        raise ConfigError(["settings must be a mapping"])
+    if not isinstance(settings, Mapping) or not all(isinstance(k, str) for k in settings):
+        raise ConfigError(["settings must be a mapping with string names"])
     values["settings"] = tuple(sorted(settings.items()))
     if "limits" in values:
         values["limits"] = GenerationLimits(**_strict_fields(values["limits"], GenerationLimits, "limits", problems))

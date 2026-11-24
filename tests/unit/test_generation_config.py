@@ -1,7 +1,7 @@
 """M2-A validated generation configuration. Offline; no I/O beyond imports.
 
-Draft contract pending team adoption of M2-P1 (providers) and M2-P5 (limits and
-settings). The pinned tables make any change a visible, reviewed edit.
+M2-P1 (providers) and M2-P5 (limits and settings) were adopted November 16, 2026; DECISIONS section 7.
+The pinned tables make any change a visible, reviewed edit.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def problems_for(mapping) -> list[str]:
     return exc.value.problems
 
 
-# --- Pinned proposed tables ---------------------------------------------------------------
+# --- Pinned adopted tables ---------------------------------------------------------------
 
 
 def test_m2_p1_allowed_providers():
@@ -150,3 +150,64 @@ def test_dataclass_config_is_validated_too():
                              limits=c.GenerationLimits(repair_attempts=1))
     with pytest.raises(c.ConfigError, match="repair_attempts is fixed at 0"):
         c.validate_generation_config(cfg)
+
+
+# --- Review M2A-R1-I1 / N1 regressions ---------------------------------------------------------
+
+MALFORMED_VALUES = [[], {}, None, 1.5, True, -1, "", "x" * 300, ("a",), {"nested": []}]
+TOP_LEVEL_KEYS = ["task_id", "provider", "model_label", "mode", "output_dir", "mock_case_id", "replay_source",
+                  "settings", "limits", "simulation"]
+
+
+@pytest.mark.parametrize("bad", [[], {}], ids=["list", "dict"])
+def test_unhashable_provider_is_a_config_error(bad):
+    """M2A-R1-I1 reproduction: these raised TypeError before the fix."""
+    assert any("provider" in p for p in problems_for(mock_mapping(provider=bad)))
+
+
+@pytest.mark.parametrize("key", TOP_LEVEL_KEYS)
+def test_malformed_top_level_values_raise_only_config_error(key):
+    """Every malformed JSON-like value is either valid or a ConfigError; never
+    TypeError/AttributeError leaking out of validation."""
+    for value in MALFORMED_VALUES:
+        try:
+            c.load_generation_config(mock_mapping(**{key: value}))
+        except c.ConfigError:
+            pass
+
+
+@pytest.mark.parametrize("section,keys", [
+    ("limits", [f.name for f in dataclasses.fields(c.GenerationLimits)]),
+    ("simulation", [f.name for f in dataclasses.fields(SimulationLimits)]),
+])
+def test_malformed_nested_values_raise_only_config_error(section, keys):
+    for key in keys:
+        for value in MALFORMED_VALUES:
+            try:
+                c.load_generation_config(mock_mapping(**{section: {key: value}}))
+            except c.ConfigError:
+                pass
+
+
+def test_non_string_setting_names_are_a_config_error():
+    assert any("string names" in p for p in problems_for(mock_mapping(settings={1: "x", "a": 2})))
+
+
+@pytest.mark.parametrize("value", [20.0, True, "20", None], ids=repr)
+def test_max_diagnostics_must_be_the_integer_20(value):
+    """M2A-R1-N1 reproduction: 20.0 was accepted before the fix."""
+    assert any("max_diagnostics" in p for p in problems_for(mock_mapping(limits={"max_diagnostics": value})))
+
+
+@pytest.mark.parametrize("name", list(c.FIXED_RUN_POLICY))
+def test_fixed_policy_counts_reject_float_and_bool(name):
+    required = c.FIXED_RUN_POLICY[name]
+    for value in (float(required), bool(required) if required in (0, 1) else None):
+        if value is not None:
+            assert any(name in p for p in problems_for(mock_mapping(limits={name: value})))
+
+
+def test_valid_configs_still_load_after_fixes():
+    assert c.load_generation_config(mock_mapping()).provider == "mock"
+    assert c.load_generation_config(replay_mapping()).provider == "replay"
+    assert c.load_generation_config(mock_mapping(limits={"max_diagnostics": 20})).limits.max_diagnostics == 20

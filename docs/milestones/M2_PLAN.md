@@ -14,7 +14,15 @@ Live-provider choice, **November 15, 2026 (DECISIONS C16):** the user selected *
 
 Decision update, **November 15, 2026:** the user accepted **M1-D1–D6** for the documented M1 scope; see [DECISIONS §6](../DECISIONS.md#6-m1-implementation-choices-confirmed-november-15-2026). The historical inspection below retains its original pending-state description. M2-P1–P5 remain proposed, and the delivered M2-A draft needs independent review. The user also changed M7 to a required physical FPGA demonstration; this later deliverable does not add FPGA implementation to M2 or lift the generated-RTL gate.
 
-Current M2-A review (November 16, 2026): the draft records/configuration are delivered, but [R2](../reviews/M2A_CONTRACTS_REVIEW_R2.md) remains **CHANGES REQUIRED** for I1–I4. No generation/provider/controller implementation is claimed, and M2-P1–P5 remain proposed.
+Current M2-A review and adoption (November 16, 2026): [R4](../reviews/M2A_CONTRACTS_REVIEW_R4.md) is **APPROVED WITH NON-BLOCKING ISSUES** for records/configuration only. Original I1–I4/N1 and M2A-R3-I1 are independently verified fixed. The user accepted M2-P1–P5, including ANSI-only initial interfaces and single-hop replay; see DECISIONS section 7. The public task/registry, prompt builder and mock provider now exist; extraction and ANSI interface validation are implemented and reviewed; generation storage is implemented and reviewed. The mock controller and generation CLI passed independent review. Replay is implemented and awaiting review. Full M2 remains incomplete and model-generated RTL execution remains blocked.
+
+Current M2-B review (November 16, 2026): [R2](../reviews/M2B_MOCK_REVIEW_R2.md) is **APPROVED WITH NON-BLOCKING ISSUES** for the delivered public task/registry, prompt and mock slice. M2B-R1-I1 is independently verified fixed: filesystem errors now normalize without swallowing cancellation. Fresh results: 588 passed with Icarus, 540 passed / 48 labeled skips without, 106 focused passes and 13 independent probe/control passes. Next: remaining M2-C extraction/interface and M2-D storage, then M2-E controller/CLI and M2-F replay. Full M2 remains incomplete; generated-RTL execution remains blocked.
+
+Current M2-C review (November 22, 2026) is **APPROVED WITH NON-BLOCKING ISSUES**. The decimal-range exception, escaped-top classification, quadratic duplicate scan and surrogate-text validator issue are verified fixed. The full suite passed 720 tests with Icarus and 672 with 48 skips without it. [M2-C review R2](../reviews/M2C_EXTRACTION_REVIEW_R2.md).
+
+The November 22 M2-D R4 re-review is **APPROVED WITH NON-BLOCKING ISSUES**. Inspection containment and malformed-reference fixes are verified. Independent results were 816 passed with Icarus, 768 passed and 48 skipped without it, and all 14 prior probes passed. [M2-D review R4](../reviews/M2D_STORAGE_REVIEW_R4.md).
+
+M2 passed technical acceptance **with non-blocking issues** for offline mock and replay. All 12 acceptance criteria were met in the documented scope. [M2 technical review](../reviews/M2_REVIEW_R1.md).
 
 ## 1. Basis and intended result
 
@@ -53,9 +61,9 @@ The mock supplies canned responses. It does not demonstrate an LLM's hardware-de
 - A one-shot controller and additive CLI entry point integrated with public M1 interfaces.
 - Machine-readable artifacts linking request, response, candidate, stage outcomes, and M1 verification evidence.
 - Focused offline tests plus real-Icarus integration on reviewed fixture responses.
-- A second interchangeable offline adapter, proposed as replay, to satisfy the roadmap's two-adapter contract-test target without assuming live API access.
+- A second interchangeable offline adapter, adopted as replay on November 16, 2026, to satisfy the roadmap's two-adapter contract-test target without assuming live API access.
 
-The proposed mock-plus-replay interpretation needs team confirmation (M2-P1 below). A mock alone is the first implementation slice, not the complete two-adapter exit gate. If the team wants a real API adapter instead, record that scope decision and its access/budget dependencies before implementation; do not silently waive the roadmap target.
+Mock plus replay is adopted in M2-P1 (November 16, 2026). A mock alone is the first implementation slice, not the complete two-adapter exit gate. If the team wants a real API adapter instead, record that scope decision and its access/budget dependencies before implementation; do not silently waive the roadmap target.
 
 ### Explicitly deferred
 
@@ -82,7 +90,7 @@ Future M2 implementation may add records to `models.py`, add a CLI subcommand, a
 ### Existing non-blocking follow-ups
 
 - **FU-M1-1 / M1-R3-N1:** same-basename explicit tool paths can overwrite version-probe logs. Keep M2 integration on qualified tools with distinct basenames. Fix under a separate claim before relying on same-basename wrappers; do not silently fold a tool-runner change into provider work.
-- **FU-M1-2 / M1-R3-N2:** the `Verdict` docstring needs to distinguish policy rejection from functional mismatch. Assign the small clarification alongside the next owned result-contract update, or explicitly defer it. It does not require changing enums or exit codes.
+- **FU-M1-2 / M1-R3-N2:** verified fixed in the M2-A reviews (docstring only); no enum or exit-code change.
 - M1's CLI manifest still sets `code_revision=None`. New M2 manifests must record the current Git revision/dirty state and source hashes rather than copying that obsolete assumption. Updating M1's own manifest behavior is separate work.
 
 ## 4. Public task and mock data
@@ -139,7 +147,7 @@ These are proposed interfaces, not currently available features. Keep dependenci
 
 Run the same capability/error/request-response contract tests against mock and replay, and switch them through configuration without changing the controller. Replay must reject request-fingerprint mismatch, malformed/schema-incompatible records, oversized content, and invalid hashes with normalized provider errors. No retries occur in M2.
 
-A replay must retain original provider identity, response hash, source-run reference, and original provenance separately from the new replay event/request ID. A recorded model response remains `MODEL_GENERATED`, even if the transport is local or its bytes equal a reviewed fixture. A user-editable `origin` field in JSON cannot grant trusted execution. Only replay of an independently recognized, registered reviewed mock fixture can qualify for the existing team-authored path. All other replay content is generation-only or execution-blocked.
+Replay is single-hop only: name an original mock or live response, never another replay. Original provider kind and provenance must agree. A replay must retain original provider identity, response hash, source-run reference, and original provenance separately from the new replay event/request ID. A recorded model response remains `MODEL_GENERATED`, even if the transport is local or its bytes equal a reviewed fixture. A user-editable `origin` field in JSON cannot grant trusted execution. The initial implementation does not assign team-authored origin from a local recording, which the user can edit. Mock playback can save the candidate in generate-only mode and returns `provenance_blocked` in verify mode. Recorded live output reaches the existing model-generated execution gate. The original model label, public task, prompt, settings and response limit must match the current request fingerprint.
 
 ## 7. Extraction and interface policy
 
@@ -150,7 +158,7 @@ Propose these initial supported response forms:
 
 Reject empty output, malformed/unclosed fences, multiple candidate blocks, unsupported encoding/NUL, unsupported fence languages, and output beyond the accepted limit. Do not pick the first or last module/block to hide ambiguity. No fixes such as renaming modules, inserting ports/semicolons, adding missing `endmodule`, stripping dangerous constructs, or silently changing line endings. Extraction removes only the documented envelope; record the resulting exact UTF-8 bytes and hash. A length-truncated provider response must not be compiled as if complete.
 
-The interface checker should initially support one unparameterized module with explicit constant packed ranges, simple ANSI declarations and a bounded non-ANSI form. Check top name, exact port set/directions/ranges/signedness, duplicates, missing/extra ports, and conflicting declarations against `TaskSpec`. If non-ANSI support would materially enlarge the first slice, decide that before coding and document an ANSI-only subset; do not claim unsupported declarations passed validation. Parameters, unresolved width expressions, multiple/helper modules, and broader SystemVerilog are `unsupported` for this initial task profile, not proof of a functional mismatch.
+The adopted initial interface subset (M2-P3, November 16, 2026) is one unparameterized module with explicit constant packed ranges or scalars and **ANSI declarations only** (ports declared in the header). Check top name, exact port set/directions/ranges/signedness, duplicates, missing/extra ports, and conflicting declarations against `TaskSpec`. Non-ANSI declarations are initially `unsupported_interface`; extending this subset requires a separately recorded scope change. Do not claim unsupported declarations passed validation. Parameters, unresolved width expressions, multiple/helper modules, and broader SystemVerilog are `unsupported` for this initial task profile, not proof of a functional mismatch.
 
 Keep outcome distinctions explicit: a definite declared-port mismatch is `interface_mismatch`; an unhandled legal form is `unsupported_interface`; malformed/ambiguous response extraction is `extraction_error`. Generation-stage categories live in the generation envelope rather than being disguised as compiler errors. A valid header with a body syntax error should still reach M1 and produce its existing `compile_error`, preserving useful end-to-end compiler evidence.
 
@@ -170,7 +178,7 @@ Retain exit codes 0/1/2/3 and existing cancellation codes. Propose: 0 only for a
 
 ### Proposed CLI targets
 
-These commands are planning examples, not currently runnable:
+Both commands are available. `--record` points at the original run’s `response.json` in `attempts/000`.
 
 ```bash
 .venv/bin/python -m verilog_copilot generate \
@@ -178,7 +186,8 @@ These commands are planning examples, not currently runnable:
   --mode verify --output runs/m2-mock-correct
 
 .venv/bin/python -m verilog_copilot generate \
-  --task adder4 --provider replay --record <recorded-response> \
+  --task adder4 --provider replay \
+  --record runs/m2-mock-correct/tasks/adder4/samples/*/attempts/000/response.json \
   --mode generate-only --output runs/m2-replay
 ```
 
@@ -260,7 +269,7 @@ These checks are **planned**, not executed by this documentation task. Require b
 | **M2-AC2** | Public/private boundaries are enforced. | A spy provider sees only allowed public request fields. A private checker-source/path sentinel never appears in request/prompt artifacts. Bundle/reference data is not serialized into provider requests. |
 | **M2-AC3** | Mock and replay are interchangeable through one contract. | Same shared tests cover capabilities, successful response, normalized errors, unsupported settings, response bounds and deterministic content. Controller is unchanged when selecting replay; mismatched/corrupt replay records fail clearly. No live-provider claim is made. |
 | **M2-AC4** | Extraction is deterministic, bounded and transparent. | Raw/single-fenced outputs; original response/span/hash retained; empty/malformed/multiple blocks and truncation cannot compile; CR/CRLF/LF byte handling explicit; no silent repair or module selection. |
-| **M2-AC5** | Interface checks are useful without overstating parser coverage. | Correct ANSI and the adopted non-ANSI forms accepted; wrong top, missing/extra/duplicate ports, direction/range/signedness mismatches rejected; unsupported parameterized forms labeled; valid header/body-syntax error still reaches M1 compile failure. |
+| **M2-AC5** | Interface checks are useful without overstating parser coverage. | Correct ANSI forms accepted; non-ANSI forms are explicitly unsupported under the initial adopted subset; wrong top, missing/extra/duplicate ports, direction/range/signedness mismatches rejected; unsupported parameterized forms labeled; valid header/body-syntax error still reaches M1 compile failure. |
 | **M2-AC6** | Candidate IDs, lineage and schema links are correct. | Distinct request/sample/candidate IDs for repeated identical bytes; same byte hash; attempt 0, parent null; references resolve; M1 schema remains 3 inside generation schema 1; mock usage/cost labeled/null. |
 | **M2-AC7** | Reviewed mock candidates integrate with real M1 verification. | Correct candidate passes all 256 vectors; wrong behavior yields `test_mismatch`; syntax error yields `compile_error` with no simulation; policy-violating fixture never compiles; admitted silent hang yields timeout/unknown. Preserve returned categories and full evidence. |
 | **M2-AC8** | No source of unreviewed/model content gains trusted execution. | Declared model origin, arbitrary replay records claiming team origin, forged mock IDs/hashes, changed fixture bytes, and model text equal to a known fixture cannot bypass provenance/gate checks. Tool-call spy confirms no execution. A valid registered reviewed mock case still verifies. |
@@ -286,16 +295,16 @@ Use focused tests per slice before the final full suite. Exercise the public CLI
 
 ## 13. Unresolved decisions and gates
 
-The defaults above make the plan concrete; they are not recorded team decisions. Resolve the following before the affected implementation slice and record the outcome/authority in DECISIONS. No API key, GPU, simulator installation, or benchmark download is needed to resolve the offline design.
+The user adopted M2-P1–P5 on November 16, 2026; authority, exact choices and remaining dependencies are recorded in DECISIONS section 7. The decision questions below retain their IDs for traceability. Q01/Q02/Q05 and future technical gates remain unresolved; resolve each before its affected slice. No API key, GPU, simulator installation, or benchmark download is needed to resolve the offline design.
 
 | ID | Decision needed | Recommendation | Owner / gate |
 | --- | --- | --- | --- |
-| **M2-P1** | What meets the roadmap's two-provider-adapter gate? | Mock plus local replay for offline M2; live API adapter deferred. Confirm this interpretation rather than silently calling one mock a complete milestone. | Team + Role 2, before M2-A/B. |
+| **M2-P1** | What meets the roadmap's two-provider-adapter gate? | Mock plus local replay for offline M2; live API adapter deferred. Adopted November 16; one mock alone does not complete the milestone. | Team + Role 2, before M2-A/B. |
 | **M2-P2** | Exact provenance/admission rule for reviewed mock and replay data. | Closed reviewed-case registry plus exact extracted-byte hashes and retained source provenance. Never trust an adapter name or JSON origin claim alone; actual model output stays model-generated. | Roles 1/2/3 + team, before any M2 verification integration. |
-| **M2-P3** | Initial extraction/interface subset and outcomes. | Raw/single-fenced Verilog; one unparameterized module with explicit ranges; adopt ANSI/non-ANSI scope and unsupported classifications before implementation. Preserve M1 admission restrictions. | Roles 2/3, before M2-C. |
+| **M2-P3** | Initial extraction/interface subset and outcomes. | Adopted November 16: raw/single-fenced Verilog; one unparameterized ANSI-only module with explicit ranges/scalars; unsupported legal forms remain unknown. Preserve M1 admission restrictions. | Roles 2/3, before M2-C. |
 | **M2-P4** | Generation schema, fingerprint, terminal categories and CLI generation-only exit behavior. | Separate generation schema 1 embedding M1 schema 3; stable IDs; explicit unknown/unverified outcomes, with 0 reserved for functional pass. | Roles 1/4 + team, before M2-A/E. |
 | **M2-P5** | Concrete byte/artifact/stage budgets and optional settings. | Use the bounded offline defaults in section 10, one call, zero retries/repairs; document limits honestly. No implicit temperature/seed support or fake token telemetry. | Roles 1/2/3/4, before M2-A. |
-| **Existing M1-D1–D6** | Confirmed at the user's direction, November 15, 2026. | Preserve the adopted M1 tooling, verdict, fixture, restricted subset, origin gate and schema choices. M2 proposals still require their own decisions and independent review; Q05 isolation remains unresolved. | Adoption recorded in DECISIONS section 6; apply before freezing dependent M2 contracts. |
+| **Existing M1-D1–D6** | Confirmed at the user's direction, November 15, 2026. | Preserve the adopted M1 tooling, verdict, fixture, restricted subset, origin gate and schema choices. M2-P1–P5 are now adopted and M2-A independently approved within its slice; Q05 isolation remains unresolved. | Adoption recorded in DECISIONS section 6; apply before freezing dependent M2 contracts. |
 | **Q01** | Named owners and actual availability. | Assign four students to the roles/slices and confirm file ownership sequencing. Estimates above are not deadlines. | Team, before implementation assignments. |
 | **Q02** | Runtime provider access/budget/data policy. | Does not block offline mock/replay. Resolve only before separately authorized live calls; development subscriptions do not imply API access. | Role 2 + team, before live-provider scope. |
 | **Q05** | Isolation for actual generated RTL. | Keep existing gate closed. Must be adopted/validated before first execution, regardless of milestone. It does not block approved mock-fixture execution. | Roles 1/3 + team, before lifting gate. |
@@ -303,9 +312,9 @@ The defaults above make the plan concrete; they are not recorded team decisions.
 
 ## 14. First assignment and completion handoff
 
-Recommended first implementation assignment: **M2-A, then the smallest M2-B mock slice**, after the relevant decisions/ownership are recorded. Produce neutral records, public task/prompt/request examples, a deterministic mock adapter and offline contract tests; do not begin a repair loop or a live API integration. Review those contracts before parallel module work.
+**M2-G** acceptance is complete locally for the offline `adder4` path. The [M2 handoff](../reviews/M2_HANDOFF_R1.md) records Claude Code’s evidence. The [M2 technical review](../reviews/M2_REVIEW_R1.md) records the independent acceptance rerun and each slice’s non-author review.
 
-M2 is complete only after M2-AC1 through M2-AC12 have executed evidence, both proposed offline adapters satisfy the agreed contract gate, the public one-shot fixture path works, the generated-RTL gate remains closed, and an independent reviewer saves a technical review. Remaining limitations and any team-approved scope change must be explicit. A canned mock demonstration is engineering integration evidence, not completion of capstone efficacy evaluation.
+M2 is complete only after M2-AC1 through M2-AC12 have executed evidence, both adopted offline adapters satisfy the agreed contract gate, the public one-shot fixture path works, the generated-RTL gate remains closed, and an independent reviewer saves a technical review. Remaining limitations and any team-approved scope change must be explicit. A canned mock demonstration is engineering integration evidence, not completion of capstone efficacy evaluation.
 
 ### Original planning-task record (November 8, 2026)
 

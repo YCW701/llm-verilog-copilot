@@ -194,10 +194,11 @@ def to_jsonable(obj: Any) -> Any:
 # M2 generation contracts -- generation schema "1"
 # =============================================================================
 #
-# DRAFT CONTRACT (M2-A). Pending team adoption of the M2-P1..P5 proposals in
-# docs/milestones/M2_PLAN.md section 13 and independent review. Every choice that
-# depends on an unadopted proposal lives in a named table tagged with its M2-P ID,
-# so a team change edits one table and its test rather than the record shapes.
+# M2-A contract: decisions M2-P1..P5 adopted November 16, 2026; DECISIONS section 7;
+# technically approved for records/configuration in
+# docs/reviews/M2A_CONTRACTS_REVIEW_R4.md. Each decision-dependent choice lives in a
+# named table tagged with its M2-P ID, so a recorded change edits one table and its
+# test rather than the record shapes.
 #
 # Boundaries:
 # * Pure data and validation only: no I/O, no provider SDK, no process launch.
@@ -250,6 +251,11 @@ def is_safe_relative_ref(value: object) -> bool:
     return str(path) == value and not path.is_absolute() and all(is_safe_id(part) for part in path.parts)
 
 
+def _is_count(value: object) -> bool:
+    """A non-negative int that is not a bool."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def _is_sha256(value: object) -> bool:
     return isinstance(value, str) and _SHA256_RE.fullmatch(value) is not None
 
@@ -266,6 +272,16 @@ def sha256_bytes(data: bytes) -> str:
 
 def sha256_text(text: str) -> str:
     return sha256_bytes(text.encode("utf-8"))
+
+
+def _utf8_or_none(text: str) -> bytes | None:
+    """UTF-8 bytes of ``text``, or None if it is not encodable (for example a lone
+    surrogate from decoded JSON). Validators report that instead of raising
+    (review M2C-R1-F1)."""
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError:
+        return None
 
 
 def _bounded(items: tuple[str, ...]) -> bool:
@@ -333,7 +349,7 @@ class ProviderErrorCode(str, Enum):
 
 
 class ExtractionStatus(str, Enum):
-    """M2-P3 (proposed) extraction outcomes. Failures terminate with the category
+    """M2-P3 (adopted) extraction outcomes. Failures terminate with the category
     given by EXTRACTION_FAILURE_CATEGORIES."""
 
     NOT_RUN = "not_run"
@@ -353,7 +369,7 @@ class ExtractionMethod(str, Enum):
 
 
 class InterfaceStatus(str, Enum):
-    """M2-P3 (proposed). ``ok`` means the declared interface matches; it does not
+    """M2-P3 (adopted). ``ok`` means the declared interface matches; it does not
     imply functional correctness or synthesizability."""
 
     NOT_RUN = "not_run"
@@ -395,7 +411,7 @@ class GenerationCategory(str, Enum):
     GENERATION_ONLY = "generation_only"
 
 
-# M2-P4 (proposed): category -> (terminal stage, that stage's status, verdict).
+# M2-P4 (adopted): category -> (terminal stage, that stage's status, verdict).
 # Provider/service problems, unsupported forms and blocked provenance are
 # ``unknown``; definite rejected responses/interfaces are ``fail`` and are kept
 # distinct from M1's ``test_mismatch``. Generation without verification is never a
@@ -414,7 +430,7 @@ GENERATION_OUTCOMES: dict[GenerationCategory, tuple[GenerationStage, StageStatus
     GenerationCategory.GENERATION_ONLY: (GenerationStage.VERIFICATION, StageStatus.NOT_RUN, Verdict.UNKNOWN),
 }
 
-# M2-P3/M2-P4 (proposed): failed extraction/interface statuses -> terminal category.
+# M2-P3/M2-P4 (adopted): failed extraction/interface statuses -> terminal category.
 EXTRACTION_FAILURE_CATEGORIES: dict[ExtractionStatus, GenerationCategory] = {
     ExtractionStatus.EMPTY_RESPONSE: GenerationCategory.EXTRACTION_ERROR,
     ExtractionStatus.MALFORMED_FENCE: GenerationCategory.EXTRACTION_ERROR,
@@ -428,17 +444,35 @@ INTERFACE_FAILURE_CATEGORIES: dict[InterfaceStatus, GenerationCategory] = {
     InterfaceStatus.UNSUPPORTED: GenerationCategory.UNSUPPORTED_INTERFACE,
 }
 
-# M2-P4 (proposed): the M1 admission screen, applied before verification, keeps
+# M2-P4 (adopted): the M1 admission screen, applied before verification, keeps
 # M1's own category and verdict (fail / candidate_policy_violation).
 ADMISSION_REJECTION_OUTCOME: tuple[GenerationStage, StageStatus, FailureCategory, Verdict] = (
     GenerationStage.ADMISSION, StageStatus.FAILED, FailureCategory.CANDIDATE_POLICY_VIOLATION, Verdict.FAIL,
 )
 
-# M2-P1 (proposed): adapter kind -> provenance policy it must declare.
+# M2-P1 (adopted): adapter kind -> provenance policy it must declare.
 PROVIDER_PROVENANCE_POLICIES: dict[ProviderKind, ProvenancePolicy] = {
     ProviderKind.OFFLINE_MOCK: ProvenancePolicy.REVIEWED_FIXTURE_REGISTRY,
     ProviderKind.OFFLINE_REPLAY: ProvenancePolicy.PRESERVE_RECORDED_ORIGIN,
     ProviderKind.LIVE: ProvenancePolicy.MODEL_OUTPUT,
+}
+
+
+# Provider kind of a response -> the provenance source its candidate must record
+# (review M2A-R1-I3). A live response can never back a mock-case candidate.
+PROVENANCE_SOURCE_FOR_KIND: dict[ProviderKind, ProvenanceSource] = {
+    ProviderKind.OFFLINE_MOCK: ProvenanceSource.MOCK_CASE,
+    ProviderKind.OFFLINE_REPLAY: ProvenanceSource.REPLAY_RECORD,
+    ProviderKind.LIVE: ProvenanceSource.LIVE_RESPONSE,
+}
+
+# M2-P2 (adopted): the original (provider kind, provenance) pairs a replay may
+# record (review M2A-R3-I1). Replay-of-replay is not supported in M2: a replay
+# record must point at the response that was actually produced (mock or live),
+# so `offline_replay` / `replay_record` are rejected as original values.
+SUPPORTED_REPLAY_ORIGINS: dict[ProviderKind, ProvenanceSource] = {
+    ProviderKind.OFFLINE_MOCK: ProvenanceSource.MOCK_CASE,
+    ProviderKind.LIVE: ProvenanceSource.LIVE_RESPONSE,
 }
 
 
@@ -617,7 +651,7 @@ class GenerationRequest:
 
 def request_fingerprint(task: TaskSpec, *, prompt_version: str, prompt_text: str, model_label: str,
                         max_response_bytes: int, settings: tuple[tuple[str, Any], ...]) -> str:
-    """Reproducibility key shared by every adapter (M2-P4, proposed).
+    """Reproducibility key shared by every adapter (M2-P4, adopted).
 
     Covers public task identity/content hash, exact prompt and version, model
     label, settings and output limit. Excludes per-run IDs, timestamps, adapter
@@ -637,6 +671,10 @@ def request_fingerprint(task: TaskSpec, *, prompt_version: str, prompt_text: str
 
 
 def check_request(request: GenerationRequest) -> list[str]:
+    try:  # hashes and the fingerprint below need canonical UTF-8 JSON (review M2C-R1-F1)
+        canonical_json_bytes(request)
+    except (UnicodeEncodeError, ValueError, TypeError) as exc:
+        return [f"request content is not canonically serializable: {type(exc).__name__}"]
     problems = check_task_spec(request.task)
     for name in ("request_id", "run_id", "sample_id", "trajectory_id"):
         if not is_safe_id(getattr(request, name)):
@@ -678,7 +716,7 @@ class Usage:
 @dataclass(frozen=True)
 class ResponseSource:
     """Original provenance of a replayed response, kept separate from the replay
-    event's own IDs."""
+    event's own IDs. New recordings use the original run ID as ``source_run_ref``."""
 
     source_run_ref: str
     original_response_id: str
@@ -711,6 +749,21 @@ class GenerationResponse:
     generation_schema_version: str = GENERATION_SCHEMA_VERSION
 
 
+def check_response_source(source: ResponseSource) -> list[str]:
+    """Internal consistency of a replay's original-source record (M2A-R3-I1).
+
+    The original provider kind and the original provenance must describe the
+    same thing: a live original is live model output, never a mock case."""
+    kind, prov = source.original_kind, source.original_provenance
+    if kind not in SUPPORTED_REPLAY_ORIGINS:
+        return [f"replay of original kind {getattr(kind, 'value', kind)!r} is not supported "
+                "(replay-of-replay is unsupported in M2)"]
+    if prov is not SUPPORTED_REPLAY_ORIGINS[kind]:
+        return [f"original provenance {getattr(prov, 'value', prov)!r} contradicts original kind "
+                f"{kind.value!r} (expected {SUPPORTED_REPLAY_ORIGINS[kind].value!r})"]
+    return []
+
+
 def check_response(response: GenerationResponse) -> list[str]:
     problems = []
     for name in ("response_id", "request_id"):
@@ -719,8 +772,9 @@ def check_response(response: GenerationResponse) -> list[str]:
     if response.status is ResponseStatus.OK:
         if response.raw_text is None or response.error is not None:
             problems.append("ok responses carry raw_text and no error")
-        elif response.raw_sha256 != sha256_text(response.raw_text) \
-                or response.raw_bytes != len(response.raw_text.encode("utf-8")):
+        elif (encoded := _utf8_or_none(response.raw_text)) is None:
+            problems.append("raw_text is not encodable as UTF-8")
+        elif response.raw_sha256 != sha256_bytes(encoded) or response.raw_bytes != len(encoded):
             problems.append("raw_sha256/raw_bytes do not match raw_text")
         if response.finish_reason is FinishReason.ERROR:
             problems.append("ok responses cannot finish with reason 'error'")
@@ -736,10 +790,16 @@ def check_response(response: GenerationResponse) -> list[str]:
     if response.provider_kind is not ProviderKind.LIVE and response.usage is not None \
             and not response.usage.simulated:
         problems.append("offline adapters cannot report real token usage")
-    if (response.source is not None) != (response.provider_kind is ProviderKind.OFFLINE_REPLAY):
-        problems.append("replay responses, and only replay responses, carry a ResponseSource")
+    if (response.source is not None and response.provider_kind is not ProviderKind.OFFLINE_REPLAY) or (
+            response.provider_kind is ProviderKind.OFFLINE_REPLAY and response.status is ResponseStatus.OK
+            and response.source is None):
+        problems.append("successful replay responses require a ResponseSource; other providers cannot carry one")
+    if response.source is not None:
+        problems.extend(check_response_source(response.source))
     if response.latency_s < 0:
         problems.append("latency_s must be non-negative")
+    if response.generation_schema_version != GENERATION_SCHEMA_VERSION:
+        problems.append(f"generation_schema_version must be {GENERATION_SCHEMA_VERSION!r}")
     return problems
 
 
@@ -782,11 +842,22 @@ def check_extraction(result: ExtractionResult, raw_text: str | None = None) -> l
     if result.status is ExtractionStatus.OK:
         if not has_span or result.method is ExtractionMethod.NONE:
             problems.append("ok extraction needs a method, byte span, hash and size")
-        elif not 0 <= result.span_start < result.span_end \
+        elif not all(_is_count(v) for v in (result.span_start, result.span_end, result.candidate_size)) \
+                or not _is_sha256(result.candidate_sha256):
+            problems.append("span offsets and size must be non-negative integers and the hash a sha256")
+        elif not result.span_start < result.span_end \
                 or result.candidate_size != result.span_end - result.span_start:
             problems.append("byte span is empty or inconsistent with candidate_size")
         elif raw_text is not None:
-            if sha256_bytes(raw_text.encode("utf-8")[result.span_start:result.span_end]) != result.candidate_sha256:
+            # Explicit bounds: Python slicing clamps at the end of the data, so an
+            # out-of-range span would otherwise hash the shorter real slice
+            # (review M2A-R1-I2).
+            raw = _utf8_or_none(raw_text)
+            if raw is None:
+                problems.append("raw_text is not encodable as UTF-8")
+            elif result.span_end > len(raw):
+                problems.append(f"byte span ends at {result.span_end}, beyond the {len(raw)}-byte raw response")
+            elif sha256_bytes(raw[result.span_start:result.span_end]) != result.candidate_sha256:
                 problems.append("candidate_sha256 does not match the recorded span of the raw response")
     elif any(v is not None for v in (result.span_start, result.span_end, result.candidate_sha256,
                                        result.candidate_size)):
@@ -867,7 +938,8 @@ def _team_authored_evidence_problems(candidate: Candidate) -> list[str]:
     if prov.source is ProvenanceSource.MOCK_CASE:
         pass
     elif prov.source is ProvenanceSource.REPLAY_RECORD and prov.replay_source is not None \
-            and prov.replay_source.original_provenance is ProvenanceSource.MOCK_CASE:
+            and prov.replay_source.original_provenance is ProvenanceSource.MOCK_CASE \
+            and prov.replay_source.original_kind is ProviderKind.OFFLINE_MOCK:
         pass
     else:
         return ["team_authored origin requires a reviewed mock case (directly or replayed)"]
@@ -904,14 +976,21 @@ def check_candidate_consistency(candidate: Candidate) -> list[str]:
                           or candidate.admission is not StageStatus.NOT_RUN):
         problems.append("interface/admission checks cannot run without candidate bytes")
     if candidate.origin is None:
-        if has_bytes and candidate.admission is StageStatus.OK:
-            problems.append("an admitted candidate needs a resolved origin")
+        # Admission precedes provenance. A blocked candidate records successful
+        # lexical admission with no origin or reviewed-fixture evidence. The
+        # terminal stage and origin must subsequently agree in check_attempt_links.
+        if has_bytes and candidate.admission is StageStatus.OK and candidate.provenance.reviewed_fixture is not None:
+            problems.append("an admitted candidate with reviewed-fixture evidence needs a resolved origin")
     elif candidate.origin is CandidateOrigin.TEAM_AUTHORED:
         problems.extend(_team_authored_evidence_problems(candidate))
     prov = candidate.provenance
+    if prov.replay_source is not None:
+        problems.extend(check_response_source(prov.replay_source))
+    # Either signal of live origin is enough; a contradictory pair is rejected above.
     if prov.source is ProvenanceSource.LIVE_RESPONSE or (
             prov.replay_source is not None
-            and prov.replay_source.original_provenance is ProvenanceSource.LIVE_RESPONSE):
+            and (prov.replay_source.original_provenance is ProvenanceSource.LIVE_RESPONSE
+                 or prov.replay_source.original_kind is ProviderKind.LIVE)):
         if candidate.origin not in (None, CandidateOrigin.MODEL_GENERATED):
             problems.append("live model output (direct or replayed) is always model_generated")
     if (prov.replay_source is not None) != (prov.source is ProvenanceSource.REPLAY_RECORD):
@@ -927,7 +1006,8 @@ def check_candidate_consistency(candidate: Candidate) -> list[str]:
 @dataclass(frozen=True)
 class StageRecord:
     """One generation stage. For ``verification``, ``ok`` means the public M1
-    verifier was invoked and returned a record; the outcome is the category."""
+    verifier was invoked and returned a record; the outcome is the category.
+    Generate-only replay may save RTL after a failed provenance check."""
 
     stage: GenerationStage
     status: StageStatus
@@ -989,6 +1069,14 @@ def _expected_terminal(result: OneShotResult) -> tuple[GenerationStage, StageSta
     return f"category {result.category!r} is not valid at stage {result.terminal_stage.value}"
 
 
+def _generation_only_without_authority(result: OneShotResult, record: StageRecord) -> bool:
+    return (result.mode is GenerationMode.GENERATE_ONLY
+            and result.category == GenerationCategory.GENERATION_ONLY.value
+            and record.stage is GenerationStage.PROVENANCE
+            and record.status is StageStatus.FAILED
+            and record.category == GenerationCategory.PROVENANCE_BLOCKED.value)
+
+
 def check_one_shot_result(result: OneShotResult) -> list[str]:
     """Internal consistency of a one-shot result (see check_candidate_consistency
     for why consistency is not authority)."""
@@ -1010,7 +1098,7 @@ def check_one_shot_result(result: OneShotResult) -> list[str]:
         problems.append(f"category {result.category!r} requires verdict {verdict.value}")
     t = GENERATION_STAGE_ORDER.index(result.terminal_stage)
     for i, record in enumerate(result.stages):
-        if i < t and record.status is not StageStatus.OK:
+        if i < t and record.status is not StageStatus.OK and not _generation_only_without_authority(result, record):
             problems.append(f"stage {record.stage.value} precedes the terminal stage and must be ok")
         if i > t and record.status is not StageStatus.NOT_RUN:
             problems.append(f"stage {record.stage.value} follows the terminal stage and must be not_run")
@@ -1022,6 +1110,8 @@ def check_one_shot_result(result: OneShotResult) -> list[str]:
     if runs_verifier:
         if result.mode is not GenerationMode.VERIFY:
             problems.append("the verifier only runs in verify mode")
+        if result.verification.task_id != result.task_id:
+            problems.append("the embedded M1 record is for a different task (review M2A-R1-I3)")
         if result.verification.schema_version != SCHEMA_VERSION:
             problems.append(f"embedded M1 record must keep schema_version {SCHEMA_VERSION!r}")
         if not is_safe_relative_ref(result.verification_ref):
@@ -1079,6 +1169,17 @@ def check_attempt_links(request: GenerationRequest, response: GenerationResponse
         problems.append("candidate does not reference this request and response")
     if candidate.task_id != result.task_id or any(getattr(candidate, n) != getattr(result, n) for n in shared):
         problems.append("candidate and result disagree on task/run/sample/trajectory IDs")
+    # The candidate's provenance must describe the response it came from
+    # (review M2A-R1-I3): same transport kind, same adapter, same replay source.
+    prov = candidate.provenance
+    expected_source = PROVENANCE_SOURCE_FOR_KIND.get(response.provider_kind)
+    if prov.source is not expected_source:
+        problems.append(f"candidate provenance {getattr(prov.source, 'value', prov.source)!r} contradicts a "
+                        f"{getattr(response.provider_kind, 'value', response.provider_kind)!r} response")
+    if prov.adapter_id != response.adapter_id:
+        problems.append("candidate provenance names a different adapter than the response")
+    if prov.replay_source != response.source:
+        problems.append("candidate replay source differs from the response's recorded source")
 
     def agree(stage: GenerationStage, ok: bool, not_run: bool, failure: str | None) -> None:
         record = stages[stage]
@@ -1098,9 +1199,22 @@ def check_attempt_links(request: GenerationRequest, response: GenerationResponse
     adm = candidate.admission
     agree(GenerationStage.ADMISSION, adm is StageStatus.OK, adm is StageStatus.NOT_RUN,
           ADMISSION_REJECTION_OUTCOME[2].value if adm is StageStatus.FAILED else None)
-    if (stages[GenerationStage.PROVENANCE].status is StageStatus.OK) != (candidate.origin is not None):
+    # Playback of a stored mock can complete in generate-only mode even when
+    # the original authorship cannot be authenticated from the recording.
+    untrusted_playback = (
+        result.mode is GenerationMode.GENERATE_ONLY and result.category == GenerationCategory.GENERATION_ONLY.value
+        and candidate.origin is None and prov.source is ProvenanceSource.REPLAY_RECORD
+        and prov.reviewed_fixture is None and prov.replay_source is not None
+        and prov.replay_source.original_kind is ProviderKind.OFFLINE_MOCK
+    )
+    provenance_stage = stages[GenerationStage.PROVENANCE]
+    if _generation_only_without_authority(result, provenance_stage) != untrusted_playback:
+        problems.append("only stored mock playback without an origin can continue after a failed provenance check")
+    if (provenance_stage.status is StageStatus.OK) != (candidate.origin is not None):
         problems.append("an origin is recorded exactly when the provenance stage succeeded")
     if result.verification is not None:
+        if result.verification.task_id != request.task.task_id:
+            problems.append("the embedded M1 record is for a different task than the request")
         if result.verification.candidate_origin is not candidate.origin:
             problems.append("the M1 record was verified with a different origin than the candidate's")
         if result.verification.candidate_source.sha256 != candidate.candidate_sha256:

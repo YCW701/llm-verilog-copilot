@@ -8,14 +8,14 @@
 | Faculty advisor | Professor Hang Liu |
 | Repository | [YCW701/llm-verilog-copilot](https://github.com/YCW701/llm-verilog-copilot) |
 | Published M1 baseline | [`m1-baseline`](https://github.com/YCW701/llm-verilog-copilot/tree/m1-baseline), commit [`e2e1066`](https://github.com/YCW701/llm-verilog-copilot/commit/e2e1066cebad8c12516818f813c08a71897f5d8e) |
-| Current application | **M1: offline Icarus verification harness** |
-| Next work | M2 is proposed; runtime LLM generation and repair are not implemented |
+| Current application | **M1–M3 software slices:** Icarus fixture verification, offline one-shot mock/replay generation, and offline bounded repair scripted by reviewed fixtures |
+| Current engineering milestone | **M3:** bounded automated RTL repair and a required fall FPGA demonstration |
 
 ## Project overview
 
-This capstone investigates whether simulation feedback can improve the reliability of LLM-generated Verilog. The intended system converts natural-language hardware specifications into RTL, compiles and simulates each candidate, and uses compiler errors and testbench feedback for bounded repair. Planned evaluation compares one-shot generation with simulation-guided repair on VerilogEval or RTLLM, including pass@1, pass@k, and post-synthesis area/timing. A physical FPGA board demonstration is now a **required M7 project deliverable**, following the user's November 15 scope update; board/tool access and the demonstration date remain unconfirmed.
+This capstone investigates whether simulation feedback can improve the reliability of LLM-generated Verilog. The intended system converts natural-language hardware specifications into RTL, compiles and simulates each candidate, and uses compiler errors and testbench feedback for bounded repair. Planned evaluation compares one-shot generation with simulation-guided repair on VerilogEval or RTLLM, including pass@1, pass@k, and post-synthesis area/timing. A **physical FPGA demonstration is required in fall M3**, following the user's report of the professor's requirement. M7 retains the final hardware demonstration. Board/tool access and the exact event dates remain unconfirmed.
 
-The selected scope is Idea 3, “An LLM copilot for Verilog design,” in Professor Hang Liu's *Four LLM Capstone Projects* presentation, Slide 5, as supplied by the team. **The current application is the verification foundation, not the complete copilot.** It accepts a supplied, team-authored RTL file; it does not accept natural-language specifications, call an LLM, generate RTL, or repair a design.
+The selected scope is Idea 3, “An LLM copilot for Verilog design,” in Professor Hang Liu's *Four LLM Capstone Projects* presentation, Slide 5, as supplied by the team. For a registered public hardware task, the current application verifies supplied team-authored RTL, saves one-shot candidates from reviewed mock responses or local replay, and runs bounded repair trajectories whose responses come from reviewed fixture sequences, with real Icarus feedback. Live contracts and the Anthropic Messages API adapter are implemented and independently reviewed. Live CLI/service integration and repair of real model output remain planned; no live API result is claimed.
 
 ## System architecture
 
@@ -43,7 +43,7 @@ The diagram shows the successful path; failed prerequisites stop subsequent stag
 - `tools/process.py`, `tools/icarus.py`, and `tools/simulation.py` handle bounded execution, Icarus commands, verification orchestration, and classification.
 - `benchmarks/local_fixtures.py` registers the synthetic `adder4` task and trusted checker; it is not a VerilogEval/RTLLM adapter.
 
-The **planned** extension connects public task → provider-neutral generation → candidate metadata → verification → bounded repair. Provider SDKs stay in provider adapters, subprocesses in the runner, and benchmark rules in benchmark adapters. See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for contracts and future components and [M2_PLAN.md](docs/milestones/M2_PLAN.md) for the proposed next integration step.
+The offline extension now connects public task → provider-neutral generation (reviewed mock or replay) → candidate metadata → verification → bounded repair with sanitized feedback. The Anthropic Messages API adapter is implemented and reviewed for offline SDK/transport tests; the live service and CLI path remain planned. Provider SDKs stay in provider adapters, subprocesses in the runner, and benchmark rules in benchmark adapters. See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for contracts and future components and [M3_PLAN.md](docs/milestones/M3_PLAN.md) for current M3 work.
 
 ### Execution restrictions and limitations
 
@@ -51,7 +51,7 @@ M1 supports reviewed, team-authored fixtures. The public verifier requires an ex
 
 The lexical admission screen deliberately rejects some legal RTL and is neither a complete parser nor a security sandbox. Timeouts, working directories and POSIX process-group cleanup do not provide complete filesystem, network or resource isolation. Descendants escaping the group and SIGKILL to the harness are outside the cleanup guarantee. Candidate and checker share a simulator; the nonce protocol alone does not authenticate a result's source.
 
-Known non-blocking follow-ups include same-basename wrapper tools colliding in version-probe logs and a verdict docstring needing clarification. The CLI's `code_revision` is currently null; source hashes and the published commit/tag supply complementary provenance. See the [follow-up backlog](docs/ROADMAP.md#5-follow-up-backlog) and [review history](docs/reviews/README.md).
+The remaining non-blocking M1 follow-up concerns same-basename wrapper tools colliding in version-probe logs; the verdict docstring clarification is verified fixed. The CLI's `code_revision` is currently null; source hashes and the published commit/tag supply complementary provenance. See the [follow-up backlog](docs/ROADMAP.md#5-follow-up-backlog) and [review history](docs/reviews/README.md).
 
 ## Features and current implementation status
 
@@ -61,13 +61,16 @@ Known non-blocking follow-ups include same-basename wrapper tools colliding in v
 | Compile/simulate and collect diagnostics | **Implemented and tested** with stage records, bounded raw logs, tool versions and checker evidence. |
 | Classify pass, fail and unknown | **Implemented and tested**; policy rejection, compile error, mismatch, timeout and infrastructure categories remain distinct. |
 | Integrity, collision refusal, process/capture handling | **Implemented and tested within documented POSIX scope**; not arbitrary generated-code isolation. |
-| Mock/replay providers, one-shot generation, candidate lineage | **Planning only** in M2; no generation/provider/controller implementation. |
-| Runtime model integration and simulation-guided repair | **Planned**; no live API calls or repair loop. |
+| Mock/replay providers, one-shot generation, candidate lineage | **Implemented and tested for offline M2.** The `generate` command saves the request, raw response, extracted RTL and candidate metadata. Reviewed mock fixtures can run through Icarus. Single-hop replay can save a candidate for inspection. [M2 technical review](docs/reviews/M2_REVIEW_R1.md). |
+| Offline simulation-guided repair | **Implemented and tested for the offline M3 software slices.** The `repair` command runs one bounded trajectory: real Icarus diagnostics become sanitized feedback, and the next response comes from a reviewed fixture sequence. These are canned responses, not model repairs. [Offline M3 acceptance review](docs/reviews/M3_REVIEW_R2.md). Software criteria AC1–AC12 are approved; full M3 still requires physical FPGA evidence AC13–AC14. |
+| Runtime model integration | **Adapter/contracts implemented and tested offline.** The optional Anthropic adapter supports generation, repair requests and input-token counting; [L1 contracts](docs/reviews/M3L1_CONTRACTS_REVIEW_R3.md) and [L2a adapter](docs/reviews/M3L2A_ADAPTER_REVIEW_R3.md) are reviewed. Live service/CLI integration is planned; no live API calls or model results are claimed. Model-generated RTL execution stays blocked pending Q05. |
 | VerilogEval/RTLLM, pass@1/pass@k, repair comparisons | **Planned**; no benchmark campaign or model scores. |
 | Synthesis-based area/timing | **Planned**; no synthesis/STA flow or measurements. |
-| Verilator / FPGA | Verilator is a **planned alternative backend**. M7 FPGA board demonstration is **required and planned**; no board result is claimed. |
+| Verilator / FPGA | Verilator is a **planned alternative backend**. A physical FPGA demonstration is **required and planned for fall M3**, with a final demonstration in M7. Board/tool selection remains open. |
 
-M1 is technically approved **with non-blocking issues** for its restricted fixture scope. The user adopted M1-D1–D6 on November 15, 2026; host isolation and benchmark qualification remain open. M2-A has draft records/configuration, examples and tests. Its [independent contract review](docs/reviews/M2A_CONTRACTS_REVIEW_R2.md) is **CHANGES REQUIRED**; four important validation issues remain unresolved. No working generation/repair pipeline is claimed. M2–M7 have not been completed or independently approved; the M2-A draft does not establish a working generation path. Technical approval does not establish team adoption of proposed decisions or completion of faculty checkpoints.
+M1 is technically approved **with non-blocking issues** for its restricted fixture scope; M1-D1–D6 were adopted November 15, 2026. M2 offline mock/replay generation is **APPROVED WITH NON-BLOCKING ISSUES** in the [M2 acceptance review](docs/reviews/M2_REVIEW_R1.md), November 22, 2026, followed by the [pre-M3 correction review](docs/reviews/M2_REVIEW_R2.md). The user adopted M2-P1–P5, including mock/replay offline adapters and ANSI-only initial interfaces. Offline M3 software acceptance (AC1–AC12) is **APPROVED WITH NON-BLOCKING ISSUES** in the [M3 R2 review](docs/reviews/M3_REVIEW_R2.md). The [L1 live contracts](docs/reviews/M3L1_CONTRACTS_REVIEW_R3.md) and [L2a adapter](docs/reviews/M3L2A_ADAPTER_REVIEW_R3.md) are also independently reviewed within their offline test scope. Full M3 still requires physical FPGA evidence (AC13–AC14); board and tool access remain unresolved (Q11). Live-model access, generated-code isolation and benchmark qualification remain open; no faculty checkpoint completion is claimed.
+
+The M2-B correction review verified the fixture I/O fix. The approved public task, registry, prompt, mock, extraction and storage components now feed the M2-E controller. [M2-B correction review](docs/reviews/M2B_MOCK_REVIEW_R2.md).
 
 ## Repository structure
 
@@ -79,19 +82,24 @@ llm-verilog-copilot/
 ├── .gitignore / .gitattributes
 ├── src/verilog_copilot/
 │   ├── __init__.py / __main__.py
-│   ├── cli.py / models.py / rtl.py / storage.py
-│   ├── benchmarks/local_fixtures.py
+│   ├── cli.py / controller.py / config.py / models.py
+│   ├── rtl.py / prompts.py / storage.py / generation_storage.py
+│   ├── benchmarks/                    # public task, review registry, private verifier fixtures
+│   ├── repair_controller.py / repair_models.py / repair_prompts.py / repair_storage.py
+│   ├── feedback.py / live_models.py
+│   ├── providers/                     # mock, replay, scripted repair, optional Anthropic adapter
 │   └── tools/{process,icarus,simulation}.py
 ├── tests/
 │   ├── conftest.py
 │   ├── unit/ / integration/
-│   └── fixtures/adder4/
-│       ├── tb_adder4.v
-│       └── candidates/                 # nine regression candidates
+│   └── fixtures/
+│       ├── adder4/                     # trusted checker and regression candidates
+│       └── generation/                 # hash-pinned reviewed mock responses
 └── docs/
     ├── PROJECT_SPEC.md / ARCHITECTURE.md
     ├── ROADMAP.md / TEAM_ROLES.md / DECISIONS.md
-    ├── milestones/M2_PLAN.md
+    ├── contracts/                     # versioned generation/live contract examples
+    ├── milestones/                    # M2, M3 and live-demo plans
     └── reviews/                        # immutable reviews and handoffs
 ```
 
@@ -99,7 +107,7 @@ The tree groups related filenames for readability. Generated `runs/` evidence is
 
 ## Installation and dependencies
 
-M1 uses the Python standard library with **no third-party runtime dependencies**. Package metadata requires Python **3.10+**, setuptools **64+** for building, and pytest **8+** through the development extra. Real verification requires both Icarus executables, `iverilog` and `vvp`.
+The offline verification/generation/repair paths use the Python standard library with **no third-party runtime dependencies**. The optional `live` extra pins `anthropic==2.13.0` and `httpx2==2.16.2` for the reviewed adapter; offline commands do not require it. Installing this extra does not add a live CLI or qualify generated-RTL execution. Package metadata requires Python **3.10+**, setuptools **64+** for building, and pytest **8+** through the development extra. Real verification requires both Icarus executables, `iverilog` and `vvp`.
 
 The exercised baseline environment is **macOS, Python 3.14.6, pytest 9.2.0, and Icarus 13.0 stable**. Other platforms and declared Python versions have not been qualified by the recorded tests. The following commands use a POSIX shell.
 
@@ -176,7 +184,91 @@ Exit codes are **0** for checker-confirmed pass, **1** for definite admission/co
 
 Completed runs contain `manifest.json`, schema-3 `verification.json`, a byte-exact `candidate.v`, tool-version logs, and logs for stages that executed; a successfully compiled run also has `sim.vvp`. Records include commands, limits, paths, hashes, tool identity, durations, capture errors and checker counts. Missing or partial files do not imply a pass.
 
+## Run one mock generation attempt
+
+```bash
+.venv/bin/python -m verilog_copilot generate \
+  --task adder4 --provider mock --case raw-correct \
+  --mode verify --output runs/m2-mock-correct
+```
+
+Use a new output directory. The pipeline queries Git before creating it when the package is loaded from `src/verilog_copilot` in a checkout. Other installs record source hashes with an unavailable Git revision. `--mode generate-only` saves the reviewed candidate without invoking Icarus and returns exit 3 for an unverified result. An unknown `--case` or an output directory that cannot be created returns exit 2. The registered `--case provider-unavailable` demonstrates a recorded provider failure with later stages marked `not_run`. [M2-E approval](docs/reviews/M2E_CONTROLLER_REVIEW_R1.md).
+
+## Replay one recorded response
+
+After the mock run above, use its saved response as the source for a new run.
+
+```bash
+.venv/bin/python -m verilog_copilot generate \
+  --task adder4 --provider replay \
+  --record runs/m2-mock-correct/tasks/adder4/samples/*/attempts/000/response.json \
+  --mode generate-only --output runs/m2-replay
+```
+
+Replay matches the original request fingerprint and checks the manifest, request and response hashes in the source result. Single-hop replay writes fresh event and candidate IDs while preserving the source run ID, original response identity and response bytes. The local `--record` path is not persisted. Use `--model-label` for a recording made with a label other than `offline-mock`. The public task, prompt and response limit must also match. On POSIX, replay reads regular files through directory descriptors and rejects symlinks inside the source run. Use `inspect_run` separately to verify the full run's evidence.
+
+Mock replay has no execution origin. The provenance stage records `failed` with `provenance_blocked`. In generate-only mode the run still saves RTL and returns `generation_only` with verdict `unknown`. Verify mode stops at `provenance_blocked`. Recorded live output retains `model_generated` and is subject to the M1 execution gate. These outcomes exit 3. [M2-F source review](docs/reviews/M2F_REPLAY_REVIEW_R2.md) · [M2-F re-review](docs/reviews/M2F_REPLAY_REVIEW_R3.md).
+
+Executed on November 22, 2026 from the repository root: the mock example above exited **0** (`pass`, 256/256 checks), and the replay example exited **3** (`generation_only`, verification `not_run`). `inspect_run` reported both runs complete. Both runs are local, git-ignored artifacts under `runs/m2-mock-correct` and `runs/m2-replay`. These are offline mock and replay demonstrations of the pipeline. They are not an end-to-end baseline of an off-the-shelf model. The full command and result list is in the [M2 handoff](docs/reviews/M2_HANDOFF_R1.md).
+
+## Run one offline repair trajectory
+
+The `repair` command runs one bounded repair trajectory scripted by a reviewed fixture sequence. The steps are:
+
+1. **Initial candidate:** generate one from the closed mock registry, re-derive its execution trust from the registry, and verify it with real Icarus.
+2. **Repair on a definite failure:** after a definite `compile_error` or `test_mismatch`, build sanitized feedback and a versioned repair prompt, and request the next reviewed response.
+3. **Stop on the first applicable condition:** a verified pass, a non-repairable outcome, a repeated candidate, an exhausted repair budget, the trajectory deadline, the artifact or prompt budget, or a provider failure.
+
+```bash
+.venv/bin/python -m verilog_copilot repair \
+  --task adder4 --sequence wrong-behavior-then-correct \
+  --output runs/m3-repair-mismatch
+```
+
+`--sequence` accepts only the twelve registered sequences listed by `repair --help`. Each runs under the repair limits it was reviewed for; there are no limit overrides. Use a new output directory each time: an existing one is refused untouched with exit 2.
+
+**Exit codes follow the final verdict:**
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | A verified pass |
+| 1 | A definite failure, including a budget, repeat or non-repairable stop after a failed candidate |
+| 3 | An unknown outcome: timeout, missing tool, provider failure or blocked provenance |
+| 2 | A usage error |
+| 130 / 143 | SIGINT / SIGTERM. An interrupted run keeps its partial artifacts and writes no `result.json`. The message reports what the directory actually holds, including the case where the signal arrived after the result was already saved. |
+
+**Inspecting a run.** `verilog_copilot.repair_storage.inspect_repair_run(<dir>)` reports whether a run directory is complete and internally consistent. Being complete is never a verdict.
+
+**Executed on November 23, 2026** from the repository root, with real Icarus 13.0 and the reviewed mock fixtures (not a model). Each run inspected complete; they are local, git-ignored artifacts under `runs/`:
+
+| `--sequence` / `--output` | Exit | Result |
+| --- | --- | --- |
+| `wrong-behavior-then-correct` / `runs/m3-repair-mismatch` | **0** | `test_mismatch`, then a repaired pass; 2 calls |
+| `syntax-error-then-correct` / `runs/m3-repair-compile` | **0** | `compile_error`, then a repaired pass; 2 calls |
+| `exhausted-one-repair` / `runs/m3-repair-exhausted` | **1** | `repair_budget_exhausted` under that sequence's one-repair limit |
+| `cycle-back` / `runs/m3-repair-cycle` | **1** | `repeated_candidate`: the cycle stops before compiling the repeated bytes |
+
+Rerunning these commands unchanged in this checkout exits 2, because the outputs now exist.
+
+**Labeled evidence.** Exhaustion under the default two-repair limit is covered by a labeled controller test double, not by the CLI; the user chose this, and no third registry fixture was added. Provenance denial is tested at controller level only, because reviewed fixtures cannot produce it through the CLI.
+
+**Not a model baseline.** These runs demonstrate the offline repair pipeline with reviewed canned responses. They are not model repair results. Model-generated RTL is still never executed.
+
 ## Testing and verification
+
+**Latest independently executed suite** (November 23, 2026): **1818 passed** with Icarus and **1727 passed, 91 skipped** without it; all skips identify missing Icarus tools. The adapter file separately passed 137 tests; with its optional SDK hidden, 29 passed and 108 skipped. Fifteen additional reviewer probes passed. These results include offline M1–M3, live contracts and SDK/fake-transport tests; they are not live-model or benchmark results. [L2a R3 review](docs/reviews/M3L2A_ADAPTER_REVIEW_R3.md).
+
+Offline M3 criteria AC1–AC12 are independently approved in the [M3 R2 review](docs/reviews/M3_REVIEW_R2.md). The physical FPGA criteria AC13–AC14 remain outstanding. The following counts are dated historical results.
+
+The M2-G review reproduced **876 passing tests** with Icarus and **823 passing tests with 53 skips** without it. All 12 acceptance criteria were met for the offline `adder4` scope. The technical review records the CLI outcomes, the split between implementation and review, and the remaining follow-ups. [M2 technical review](docs/reviews/M2_REVIEW_R1.md).
+
+M2-E implementation checks passed **835 tests** with Icarus and **783 tests with 52 skips** without it. The independent controller/CLI review reproduced those results. [M2-E review](docs/reviews/M2E_CONTROLLER_REVIEW_R1.md).
+
+The November 22 M2-D R4 re-review is **APPROVED WITH NON-BLOCKING ISSUES**. Inspection containment and malformed-reference fixes are verified. Independent results were 816 passed with Icarus, 768 passed and 48 skipped without it, and all 14 prior probes passed. [M2-D review R4](docs/reviews/M2D_STORAGE_REVIEW_R4.md).
+
+The November 22 M2-C re-review approved extraction and interface checks with non-blocking issues. Independent results were **720 passed** with Icarus, **672 passed and 48 skipped** without it, and **261 focused tests passed**. All four prior issues are verified fixed. [M2-C review R2](docs/reviews/M2C_EXTRACTION_REVIEW_R2.md).
+
+Latest independent M2-B correction check (November 16, 2026): **588 passed with Icarus; 540 passed and 48 skipped without it; 106 focused tests passed**. All 13 independent fixture-I/O/control probes pass, including the formerly failing cases; a real unreadable fixture now yields a normalized error. See [R2](docs/reviews/M2B_MOCK_REVIEW_R2.md) for commands and limitations. That result covered the mock components. Model accuracy remains unevaluated.
 
 ```bash
 .venv/bin/python -m pytest
@@ -212,7 +304,7 @@ Professor Hang Liu's *Four LLM Capstone Projects*, Slide 7, defines the followin
 | Official checkpoint | Official deliverable | Internal engineering mapping |
 | --- | --- | --- |
 | **Checkpoint 1 — FALL · WEEK 6: Baseline runs** | “Data and an off-the-shelf model working end to end.” | M0 planning, M1 verification, M2 baseline integration. |
-| **Checkpoint 2 — FALL · FINALS: Core system** | “Main piece built; first numbers at the fall demo.” | Complete M2 integration; M3 bounded repair. |
+| **Checkpoint 2 — FALL · FINALS: Core system** | “Main piece built; first numbers at the fall demo.” | M2 integration; M3 bounded repair and the physical FPGA demonstration reported as required by the professor. |
 | **Checkpoint 3 — SPRING · WEEK 8: Full evaluation** | “Benchmarks against baselines, ablations, error analysis.” | M4 benchmark/evaluation, M5 synthesis/timing, M6 experiments. |
 | **Checkpoint 4 — SPRING · EXPO: Demo and report** | “Live demo, open-source repository, final report.” | M6 delivery/reproduction and the required M7 FPGA board demonstration; exact hardware-demo event/date to be confirmed. |
 
@@ -220,7 +312,7 @@ Professor Hang Liu's *Four LLM Capstone Projects*, Slide 7, defines the followin
 
 **Current gap:** M1 verifies existing RTL; neither it nor a future canned mock alone meets the first checkpoint's off-the-shelf-model requirement. Real model generation, a declared task/data source and integrated verification remain missing, with execution isolation required before model-generated RTL runs. M2 offline integration is the next proposed step, not permission to bypass that gate.
 
-M0–M7 are **internal engineering milestones**, not additional faculty checkpoints. M0–M6 retain their definitions; the user changed M7 from optional extensions to a required FPGA board demonstration on November 15, 2026. This project scope change does not alter the presentation's official checkpoint wording. M2 and M6 can span academic phases; no exact calendar deadlines are inferred. The detailed mapping, current gates, status and estimates are in [ROADMAP.md](docs/ROADMAP.md#academic-checkpoints-and-milestone-mapping). The [M2 plan](docs/milestones/M2_PLAN.md) preserves its technical requirements and acceptance criteria, with four-role tasks pending assignment.
+M0–M7 are **internal engineering milestones** mapped to the four academic checkpoints. M7 became required on November 15, 2026. The user's November 22 clarification also requires a physical FPGA demonstration in fall M3. These recorded scope updates preserve the presentation's quoted checkpoint wording. M2 and M6 can span academic phases; exact event dates remain open. Detailed engineering gates are in [ROADMAP.md](docs/ROADMAP.md#academic-checkpoints-and-milestone-mapping), with the repair and hardware tracks in the [M3 plan](docs/milestones/M3_PLAN.md).
 
 Semester schedules and weekly advisor reports are maintained separately in the team's Google Docs. This repository retains the technical M0–M7 roadmap, specifications, implementation contracts and review history.
 

@@ -11,7 +11,7 @@ Build a modular Python system that:
 3. Uses compiler errors and testbench feedback for bounded automated repair.
 4. Evaluates one-shot generation versus repair on VerilogEval or RTLLM using pass@1/pass@k and synthesis-based area/timing.
 
-A physical FPGA board demonstration is required in M7 following the November 15 project scope update. Board/tool access and demo details remain open; this does not add FPGA implementation to M2/M3. No API key, GPU, paid service or additional infrastructure is assumed; keep offline mock/replay development possible.
+A physical FPGA board demonstration is required in fall M3, following the user's report of the professor's requirement, and M7 retains the final hardware demonstration. Begin board/tool qualification during M3 alongside the repair implementation. Board access and demo details remain open. No API key, GPU, paid service or additional infrastructure is assumed; keep offline mock/replay development possible.
 
 ## Where to start
 
@@ -22,7 +22,7 @@ A physical FPGA board demonstration is required in M7 following the November 15 
 - [Team roles](docs/TEAM_ROLES.md): four proposed technical responsibility areas; named assignments are pending.
 - [Decisions](docs/DECISIONS.md): adopted requirements, proposals and unresolved questions.
 
-**Current implementation:** M1 is the offline Icarus harness for reviewed team-authored fixtures. LLM generation, repair, benchmark evaluation and synthesis are not implemented. The next proposed work is [M2](docs/milestones/M2_PLAN.md): offline providers, one-shot integration and candidate metadata, after its dependent decisions and assignment. Mock results do not satisfy the professor's end-to-end model baseline.
+**Current implementation:** M1 verifies reviewed team-authored RTL with Icarus. M2 adds offline mock/single-hop replay and one-shot candidate evidence. Offline M3 bounded repair is reviewed for AC1–AC12. Live L1 contracts and the optional Anthropic adapter (L2a) are reviewed using offline tests. Next is the L2b generate-only service/configuration/CLI/storage path, followed by isolation and live integration; no live-model results are claimed. Full M3 still requires physical FPGA evidence AC13–AC14. Benchmark evaluation and synthesis remain planned. [Latest reviews](docs/reviews/README.md) · [Live-demo plan](docs/milestones/M3_LIVE_DEMO_PLAN.md).
 
 Semester schedules, weekly goals and advisor reports are maintained separately in the team's Google Docs. Keep this repository focused on implementation, technical specifications, milestone contracts and review evidence. No shared Google Docs URL has been supplied.
 

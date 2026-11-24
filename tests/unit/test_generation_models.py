@@ -1,8 +1,8 @@
 """M2-A generation contract tests (generation schema "1"). Offline; no tools run.
 
-The contract is a DRAFT pending team adoption of M2-P1..P5 and independent
-review. Tables tagged with an M2-P ID are pinned here so any change to them is a
-visible, reviewed edit rather than drift.
+M2-P1..P5 were adopted November 16, 2026; DECISIONS section 7. Tables tagged with an M2-P
+ID are pinned here so any change to them is a visible, reviewed edit rather than
+drift.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ def test_generation_schema_is_separate():
     assert ex.result_model_blocked().verification.schema_version == "3"
 
 
-# --- Proposed decision tables (pinned) ------------------------------------------------
+# --- Adopted decision tables (pinned) ------------------------------------------------
 
 
 def test_generation_categories_are_disjoint_from_m1_categories():
@@ -564,3 +564,230 @@ def test_examples_are_plain_json_with_schema_markers():
     blocked = json.loads((ex.EXAMPLES_DIR / "one_shot_result.model_blocked.json").read_text())
     assert blocked["verification"]["schema_version"] == "3"
     assert blocked["category"] == "execution_policy_blocked" and blocked["verdict"] == "unknown"
+
+
+# --- Review M2A-R1-I2 / I3 / I4 regressions ------------------------------------------------------
+
+
+def _raw_fixture():
+    raw = (ex.REPO_ROOT / ex.CORRECT_FIXTURE_REF).read_text()
+    return raw, len(raw.encode("utf-8"))
+
+
+def test_span_beyond_end_of_response_is_rejected():
+    """M2A-R1-I2 reproduction: span [0, n+1000) with the real hash returned []."""
+    raw, n = _raw_fixture()
+    ext = m.ExtractionResult(ExtractionStatus.OK, m.ExtractionMethod.RAW, "review-1", 0, n + 1000,
+                             m.sha256_text(raw), n + 1000)
+    assert any("beyond" in p for p in m.check_extraction(ext, raw))
+
+
+def test_fenced_span_beyond_end_is_rejected():
+    raw = ex.raw_response_text(1)
+    good = ex.extraction(1)
+    n = len(raw.encode("utf-8"))
+    past = dataclasses.replace(good, span_end=n + 5, candidate_size=n + 5 - good.span_start)
+    assert any("beyond" in p for p in m.check_extraction(past, raw))
+
+
+@pytest.mark.parametrize("change,needle", [
+    ({"span_start": True}, "non-negative integers"),
+    ({"span_start": -1}, "non-negative integers"),
+    ({"span_end": 10.0}, "non-negative integers"),
+    ({"candidate_size": "189"}, "non-negative integers"),
+    ({"candidate_sha256": "not-a-hash"}, "sha256"),
+])
+def test_span_fields_must_be_well_typed(change, needle):
+    assert any(needle in p for p in m.check_extraction(dataclasses.replace(ex.extraction(1), **change),
+                                                        ex.raw_response_text(1)))
+
+
+def test_valid_raw_and_fenced_spans_still_pass():
+    raw, n = _raw_fixture()
+    whole = m.ExtractionResult(ExtractionStatus.OK, m.ExtractionMethod.RAW, "review-1", 0, n,
+                               m.sha256_text(raw), n)
+    assert m.check_extraction(whole, raw) == []
+    assert m.check_extraction(ex.extraction(1), ex.raw_response_text(1)) == []
+    assert m.check_extraction(ex.extraction(3), ex.raw_response_text(3)) == []
+
+
+def test_pinned_provenance_source_table():
+    assert m.PROVENANCE_SOURCE_FOR_KIND == {
+        m.ProviderKind.OFFLINE_MOCK: ProvenanceSource.MOCK_CASE,
+        m.ProviderKind.OFFLINE_REPLAY: ProvenanceSource.REPLAY_RECORD,
+        m.ProviderKind.LIVE: ProvenanceSource.LIVE_RESPONSE,
+    }
+
+
+def test_live_response_cannot_back_a_reviewed_mock_candidate():
+    """M2A-R1-I3a reproduction: every validator returned [] before the fix."""
+    req, rsp, cand, result = ex.scenarios()["reviewed_generation_only"]
+    live = dataclasses.replace(rsp, provider_kind=m.ProviderKind.LIVE, adapter_id="anthropic-messages")
+    problems = m.check_attempt_links(req, live, cand, result)
+    assert any("contradicts a 'live' response" in p for p in problems)
+    assert any("different adapter" in p for p in problems)
+
+
+@pytest.mark.parametrize("scenario,change,needle", [
+    ("reviewed_generation_only", {"adapter_id": "other-mock"}, "different adapter"),
+    ("reviewed_generation_only", {"provider_kind": m.ProviderKind.OFFLINE_REPLAY, "adapter_id": "mock",
+                                  "source": None}, "contradicts"),
+    ("replayed_model_blocked", {"source": None}, "replay source"),
+])
+def test_response_and_candidate_provenance_must_agree(scenario, change, needle):
+    req, rsp, cand, result = ex.scenarios()[scenario]
+    assert any(needle in p for p in m.check_attempt_links(req, dataclasses.replace(rsp, **change), cand, result))
+
+
+def test_replay_source_must_match_the_responses_recorded_source():
+    req, rsp, cand, result = ex.scenarios()["replayed_model_blocked"]
+    other = dataclasses.replace(rsp.source, source_run_ref="runs/some-other-run")
+    forged = dataclasses.replace(cand, provenance=dataclasses.replace(cand.provenance, replay_source=other))
+    assert any("replay source" in p for p in m.check_attempt_links(req, rsp, forged, result))
+
+
+def test_embedded_verifier_record_must_be_for_the_same_task():
+    """M2A-R1-I3b reproduction: an unrelated verifier task returned []."""
+    req, rsp, cand, result = ex.scenarios()["replayed_model_blocked"]
+    unrelated = dataclasses.replace(result, verification=dataclasses.replace(result.verification,
+                                                                             task_id="unrelated_task"))
+    assert any("different task" in p for p in m.check_one_shot_result(unrelated))
+    assert any("different task" in p for p in m.check_attempt_links(req, rsp, cand, unrelated))
+
+
+@pytest.mark.parametrize("version", ["999", "0", "", "3"])
+def test_unsupported_response_schema_is_rejected(version):
+    """M2A-R1-I4 reproduction: "999" returned [] before the fix. "3" is M1's
+    schema, not a generation schema."""
+    for response in (ex.response_ok(1), ex.response_error(2), ex.response_ok(4)):
+        assert any("generation_schema_version" in p
+                   for p in m.check_response(dataclasses.replace(response, generation_schema_version=version)))
+
+
+def test_every_generation_document_checks_its_schema_version():
+    bad = {"generation_schema_version": "999"}
+    assert m.check_request(dataclasses.replace(ex.request(1), **bad)) != []
+    assert m.check_response(dataclasses.replace(ex.response_ok(1), **bad)) != []
+    assert m.check_candidate_consistency(dataclasses.replace(ex.candidate_reviewed(), **bad)) != []
+    assert m.check_one_shot_result(dataclasses.replace(ex.result_generation_only(), **bad)) != []
+
+
+# --- Review M2A-R3-I1 regressions: replay original kind/provenance consistency -------------------
+
+
+def test_pinned_supported_replay_origins():
+    """M2-P2 (adopted): replay-of-replay is unsupported in M2."""
+    assert m.SUPPORTED_REPLAY_ORIGINS == {
+        m.ProviderKind.OFFLINE_MOCK: ProvenanceSource.MOCK_CASE,
+        m.ProviderKind.LIVE: ProvenanceSource.LIVE_RESPONSE,
+    }
+
+
+@pytest.mark.parametrize("kind", list(m.ProviderKind), ids=lambda k: k.value)
+@pytest.mark.parametrize("prov", list(ProvenanceSource), ids=lambda p: p.value)
+def test_every_original_kind_provenance_pair(kind, prov):
+    source = dataclasses.replace(ex.replay_source_live(), original_kind=kind, original_provenance=prov)
+    consistent = m.SUPPORTED_REPLAY_ORIGINS.get(kind) is prov
+    assert (m.check_response_source(source) == []) is consistent
+
+
+def _r3_contradictory_scenario():
+    """Verbatim M2A-R3-I1 reproduction: LIVE original kind, MOCK_CASE original
+    provenance, team_authored candidate. All validators returned [] before the fix."""
+    req, rsp, cand, result = ex.scenarios()["reviewed_generation_only"]
+    source = m.ResponseSource("runs/prior-live", "rsp-" + "f" * 32, "anthropic-messages", m.ProviderKind.LIVE,
+                              "example-model", rsp.raw_sha256, ProvenanceSource.MOCK_CASE)
+    rsp = dataclasses.replace(rsp, provider_kind=m.ProviderKind.OFFLINE_REPLAY, adapter_id="replay", source=source)
+    cand = dataclasses.replace(cand, provenance=dataclasses.replace(
+        cand.provenance, source=ProvenanceSource.REPLAY_RECORD, adapter_id="replay", replay_source=source))
+    return req, rsp, cand, result
+
+
+def test_r3_contradictory_live_original_is_rejected():
+    req, rsp, cand, result = _r3_contradictory_scenario()
+    assert cand.origin is CandidateOrigin.TEAM_AUTHORED
+    assert any("contradicts original kind 'live'" in p for p in m.check_response(rsp))
+    problems = m.check_candidate_consistency(cand)
+    assert any("contradicts original kind 'live'" in p for p in problems)
+    assert any("requires a reviewed mock case" in p for p in problems)
+    assert any("always model_generated" in p for p in problems)
+
+
+def test_r3_case_is_not_laundered_by_relabeling_origin():
+    """Declaring the contradictory record model_generated does not make it valid:
+    the source itself is still inconsistent."""
+    _, rsp, cand, _ = _r3_contradictory_scenario()
+    as_model = dataclasses.replace(cand, origin=CandidateOrigin.MODEL_GENERATED)
+    assert any("contradicts" in p for p in m.check_candidate_consistency(as_model))
+
+
+def test_mock_kind_with_live_provenance_is_rejected():
+    source = dataclasses.replace(ex.replay_source_live(), original_kind=m.ProviderKind.OFFLINE_MOCK,
+                                 original_adapter_id="mock")
+    assert any("contradicts original kind 'offline_mock'" in p for p in m.check_response_source(source))
+    cand = dataclasses.replace(ex.candidate_replayed_model(), provenance=dataclasses.replace(
+        ex.candidate_replayed_model().provenance, replay_source=source))
+    problems = m.check_candidate_consistency(cand)
+    assert any("contradicts" in p for p in problems)
+
+
+def test_replay_of_replay_is_rejected_explicitly():
+    source = dataclasses.replace(ex.replay_source_live(), original_kind=m.ProviderKind.OFFLINE_REPLAY,
+                                 original_provenance=ProvenanceSource.REPLAY_RECORD)
+    assert any("replay-of-replay is unsupported" in p for p in m.check_response_source(source))
+    rsp = dataclasses.replace(ex.response_ok(4), source=source)
+    assert any("replay-of-replay" in p for p in m.check_response(rsp))
+
+
+def test_valid_replay_controls_still_pass():
+    # Consistent live-model replay (scenario 4) stays model_generated and valid.
+    req, rsp, cand, result = ex.scenarios()["replayed_model_blocked"]
+    assert m.check_response(rsp) == [] and m.check_candidate_consistency(cand) == []
+    assert m.check_attempt_links(req, rsp, cand, result) == []
+    # Consistent replay of a reviewed mock case may remain team_authored.
+    mock_source = dataclasses.replace(ex.replay_source_live(), original_kind=m.ProviderKind.OFFLINE_MOCK,
+                                      original_adapter_id="mock", original_provenance=ProvenanceSource.MOCK_CASE)
+    reviewed = ex.candidate_reviewed()
+    replayed = dataclasses.replace(reviewed, provenance=dataclasses.replace(
+        reviewed.provenance, source=ProvenanceSource.REPLAY_RECORD, adapter_id="replay", replay_source=mock_source))
+    assert m.check_response_source(mock_source) == [] and m.check_candidate_consistency(replayed) == []
+    assert replayed.origin is CandidateOrigin.TEAM_AUTHORED
+
+
+# --- Review M2C-R1-F1: validators report unencodable text instead of raising ------------------
+
+
+def test_check_response_reports_a_lone_surrogate():
+    """Reproduction: check_response raised UnicodeEncodeError."""
+    rsp = dataclasses.replace(ex.response_ok(1), raw_text="module adder4;\ud800\n")
+    assert m.check_response(rsp) == ["raw_text is not encodable as UTF-8"]
+
+
+def test_check_request_reports_unserializable_content():
+    assert m.check_request(dataclasses.replace(ex.request(1), prompt_text="x\ud800")) == [
+        "request content is not canonically serializable: UnicodeEncodeError"]
+    bad_task = dataclasses.replace(ex.ADDER4_TASK, description="adder \udfff")
+    assert m.check_request(dataclasses.replace(ex.request(1), task=bad_task))[0].startswith(
+        "request content is not canonically serializable")
+    for value in (float("nan"), object()):
+        problems = m.check_request(dataclasses.replace(ex.request(1), settings=(("t", value),)))
+        assert problems and problems[0].startswith("request content is not canonically serializable")
+
+
+def test_check_extraction_reports_unencodable_raw_text():
+    assert m.check_extraction(ex.extraction(1), "x\ud800") == ["raw_text is not encodable as UTF-8"]
+
+
+def test_valid_non_ascii_utf8_still_validates():
+    text = "Voilà — ünïcode prose:\n```verilog\n" + (ex.REPO_ROOT / ex.CORRECT_FIXTURE_REF).read_text() + "```\n"
+    rsp = dataclasses.replace(ex.response_ok(1), raw_text=text, raw_sha256=m.sha256_text(text),
+                              raw_bytes=len(text.encode("utf-8")))
+    assert m.check_response(rsp) == []
+    prompt = ex.PROMPT_TEXT + " — é"
+    req = dataclasses.replace(ex.request(1), prompt_text=prompt, prompt_sha256=m.sha256_text(prompt),
+                              fingerprint=m.request_fingerprint(
+                                  ex.ADDER4_TASK, prompt_version=ex.PROMPT_VERSION, prompt_text=prompt,
+                                  model_label=ex.MODEL_LABEL, max_response_bytes=ex.MAX_RESPONSE_BYTES, settings=()))
+    assert m.check_request(req) == []
+    for scenario in ex.scenarios().values():  # all approved examples still pass unchanged
+        assert m.check_request(scenario[0]) == [] and m.check_response(scenario[1]) == []

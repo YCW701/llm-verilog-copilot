@@ -65,15 +65,14 @@ class VersionProbe:
     error: str | None
 
 
-def probe_version(executable: str, work_dir: Path, env: dict[str, str]) -> VersionProbe:
+def probe_version(executable: str, work_dir: Path, env: dict[str, str], *, tool_name: str) -> VersionProbe:
     """Run ``<tool> -V`` under the bounded runner and return its evidence."""
-    name = Path(executable).name
     res = run_process(
         [executable, "-V"],
         cwd=work_dir,
         timeout_s=VERSION_PROBE_TIMEOUT_S,
-        stdout_path=work_dir / f"{name}.version.stdout.log",
-        stderr_path=work_dir / f"{name}.version.stderr.log",
+        stdout_path=work_dir / f"{tool_name}.version.stdout.log",
+        stderr_path=work_dir / f"{tool_name}.version.stderr.log",
         max_log_bytes=VERSION_PROBE_MAX_BYTES,
         env=env,
     )

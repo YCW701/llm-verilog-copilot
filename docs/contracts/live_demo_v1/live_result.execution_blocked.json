@@ -1,0 +1,163 @@
+{
+  "run_id": "run-00000000000000040000000000000000",
+  "task_id": "adder4",
+  "sample_id": "smp-00000000000000040000000000000000",
+  "trajectory_id": "trj-00000000000000040000000000000000",
+  "mode": "verify_isolated",
+  "profile": {
+    "provider": "anthropic",
+    "api": "messages",
+    "model": "claude-opus-5-5",
+    "effort": "high"
+  },
+  "attempts": [
+    {
+      "attempt_index": 0,
+      "outcome": "completed",
+      "request_id": "req-00000000000000040000000000000000",
+      "request_fingerprint": "2eefa2fa65c86ecae5a73abf4a09a46b3efc9dbc581fc4f071c3117b3b8a9430",
+      "response_id": "rsp-00000000000000040000000000000000",
+      "candidate_id": "cand-00000000000000040000000000000000",
+      "parent_candidate_id": null,
+      "candidate_sha256": "f9974f58b4182d3c06d3a9ab928dc604474e854ed12bf820f214e748f658abce",
+      "origin": "model_generated",
+      "stages": [
+        {
+          "stage": "provider",
+          "status": "ok",
+          "category": null,
+          "message": "",
+          "duration_s": null
+        },
+        {
+          "stage": "extraction",
+          "status": "ok",
+          "category": null,
+          "message": "",
+          "duration_s": null
+        },
+        {
+          "stage": "interface",
+          "status": "ok",
+          "category": null,
+          "message": "",
+          "duration_s": null
+        },
+        {
+          "stage": "admission",
+          "status": "ok",
+          "category": null,
+          "message": "",
+          "duration_s": null
+        },
+        {
+          "stage": "provenance",
+          "status": "ok",
+          "category": null,
+          "message": "",
+          "duration_s": null
+        },
+        {
+          "stage": "verification",
+          "status": "ok",
+          "category": "execution_policy_blocked",
+          "message": "",
+          "duration_s": null
+        }
+      ],
+      "terminal_stage": "verification",
+      "verdict": "unknown",
+      "category": "execution_policy_blocked",
+      "isolated": {
+        "task_id": "adder4",
+        "candidate_sha256": "f9974f58b4182d3c06d3a9ab928dc604474e854ed12bf820f214e748f658abce",
+        "candidate_origin": "model_generated",
+        "blocked_reason": "no_adopted_policy",
+        "rtl_screen": "not_run",
+        "policy_violations": [],
+        "compile": {
+          "status": "not_run",
+          "tool_version": null,
+          "process": null,
+          "version_probe": null,
+          "message": ""
+        },
+        "simulation": {
+          "status": "not_run",
+          "tool_version": null,
+          "process": null,
+          "version_probe": null,
+          "message": ""
+        },
+        "checker": null,
+        "verdict": "unknown",
+        "failure_category": "execution_policy_blocked",
+        "message": "no adopted isolation policy (Q05 open); nothing was executed",
+        "receipt": null,
+        "started_at": "2026-11-23T00:00:00+00:00",
+        "duration_s": 0.0,
+        "isolated_schema_version": "1"
+      },
+      "isolated_ref": "tasks/adder4/samples/smp-00000000000000040000000000000000/attempts/000/isolated_verification.json",
+      "feedback_sha256": null,
+      "halt_reason": null,
+      "repeat_of_candidate_id": null,
+      "token_count_calls": 1,
+      "counted_input_tokens": 600,
+      "usage": null
+    }
+  ],
+  "stop_reason": "execution_blocked",
+  "final_verdict": "unknown",
+  "final_category": "execution_policy_blocked",
+  "final_candidate_id": "cand-00000000000000040000000000000000",
+  "inference_calls": 1,
+  "token_count_calls": 1,
+  "repairs_invoked": 0,
+  "prepared_not_invoked": 0,
+  "transport_retries": 0,
+  "usage_input_tokens": null,
+  "usage_output_tokens": null,
+  "reserved_microusd": 1000000,
+  "estimated_microusd": null,
+  "limits": {
+    "max_repairs": 2,
+    "max_inference_calls": 3,
+    "transport_retries": 0,
+    "max_token_count_calls": 3,
+    "max_input_tokens": 16384,
+    "max_output_tokens": 8192,
+    "inference_timeout_s": 90.0,
+    "token_count_timeout_s": 10.0,
+    "trajectory_deadline_s": 600.0,
+    "compile_timeout_s": 30.0,
+    "simulation_timeout_s": 10.0,
+    "max_transport_bytes": 2097152,
+    "max_feedback_entries": 20,
+    "max_feedback_bytes": 4096,
+    "max_stream_bytes": 1048576,
+    "max_artifact_bytes": 33554432,
+    "terminal_reserve_bytes": 262144,
+    "max_task_bytes": 65536,
+    "max_prompt_bytes": 65536,
+    "max_response_bytes": 1048576,
+    "max_candidate_bytes": 1048576
+  },
+  "spend": {
+    "development_ceiling_microusd": 25000000,
+    "session_ceiling_microusd": 5000000,
+    "trajectory_reservation_microusd": 1000000,
+    "pricing": {
+      "model": "claude-opus-5-5",
+      "input_microusd_per_mtok": 4000000,
+      "output_microusd_per_mtok": 20000000,
+      "checked_on": "2026-11-23",
+      "source_url": "https://platform.claude.com/docs/en/about-claude/pricing"
+    }
+  },
+  "started_at": "2026-11-23T00:00:00+00:00",
+  "finished_at": "2026-11-23T00:00:30+00:00",
+  "duration_s": 30.0,
+  "artifacts": [],
+  "live_schema_version": "1"
+}

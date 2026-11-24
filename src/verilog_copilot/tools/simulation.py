@@ -240,7 +240,7 @@ def _verify_impl(
     # stops the run before compilation (review M1-R2 I1).
     probe_errors = []
     for stage, tool, exe in ((compile_stage, "iverilog", tools.iverilog), (sim_stage, "vvp", tools.vvp)):
-        probe = icarus.probe_version(exe, versions_dir, env)
+        probe = icarus.probe_version(exe, versions_dir, env, tool_name=tool)
         stage.version_probe, stage.tool_version = probe.process, probe.version
         if probe.error:
             stage.message = f"not run: {tool} version probe failed: {probe.error}"

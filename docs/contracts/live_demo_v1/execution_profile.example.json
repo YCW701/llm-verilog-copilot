@@ -1,0 +1,26 @@
+{
+  "profile_id": "example-icarus-worker",
+  "policy_version": "1",
+  "runtime": "example-vm-container-runtime",
+  "runtime_version": "example-0",
+  "image_digest": "e9541538c6654c6c87668e939b94ac33bf1d96b32415ec978df09fdba67106a6",
+  "iverilog_version": "Icarus Verilog version 13.0 (stable)",
+  "vvp_version": "Icarus Verilog runtime version 13.0 (stable)",
+  "cpus": 1.0,
+  "memory_bytes": 536870912,
+  "swap_bytes": 0,
+  "pids_limit": 64,
+  "scratch_bytes": 268435456,
+  "network": "none",
+  "read_only_root": true,
+  "run_as_non_root": true,
+  "drop_all_capabilities": true,
+  "no_new_privileges": true,
+  "seccomp": "runtime-default",
+  "mounts": [
+    "candidate",
+    "trusted",
+    "scratch"
+  ],
+  "inherited_env": []
+}

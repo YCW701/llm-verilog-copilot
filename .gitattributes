@@ -2,3 +2,7 @@
 # (src/verilog_copilot/benchmarks/local_fixtures.py) and RTL screen tests depend on
 # exact line endings. Never let Git convert their line endings (DECISIONS M1-D3).
 *.v -text
+
+# Reviewed mock responses are pinned by sha256 in
+# src/verilog_copilot/benchmarks/generation_registry.py; keep their bytes exact.
+tests/fixtures/generation/** -text

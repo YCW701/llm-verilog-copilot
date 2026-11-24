@@ -1,12 +1,12 @@
-# Generation contract examples — generation schema "1" (draft)
+# Generation contract examples — generation schema "1"
 
 These JSON files illustrate the M2-A provider-neutral generation records defined in [`src/verilog_copilot/models.py`](../../../src/verilog_copilot/models.py) and the validated configuration in [`src/verilog_copilot/config.py`](../../../src/verilog_copilot/config.py).
 
-**Status: draft contract.** It is pending team adoption of the M2-P1–P5 proposals ([M2 plan §13](../../milestones/M2_PLAN.md#13-unresolved-decisions-and-gates)) and independent review. It is not frozen.
+**Status: adopted M2-A contract baseline**, November 16, 2026. The user accepted M2-P1–P5; see [DECISIONS §7](../../DECISIONS.md#7-m2-a-generation-contract-choices-adopted-november-16-2026). Changes require a recorded decision and compatibility/versioning review.
 
-Current independent review: [M2A_CONTRACTS_REVIEW_R2](../../reviews/M2A_CONTRACTS_REVIEW_R2.md), November 16, 2026 — **CHANGES REQUIRED**. The records/configuration remain draft with unresolved validation issues I1–I4; the illustrative JSON is preserved.
+Current independent review: [M2A_CONTRACTS_REVIEW_R4](../../reviews/M2A_CONTRACTS_REVIEW_R4.md), November 16, 2026 — **APPROVED WITH NON-BLOCKING ISSUES** for the records/configuration slice. Original I1–I4/N1 and M2A-R3-I1 are verified fixed. Replay is single-hop from a consistent original mock/live source; the initial interface subset is ANSI-only. The illustrative JSON is preserved. Prompt/mock and the public registry are now implemented; extraction and ANSI interface checks are implemented and reviewed; orchestration remains future work.
 
-**These are not run outputs.** They are built with fixed IDs and timestamps by [`tests/unit/generation_examples.py`](../../../tests/unit/generation_examples.py). No provider, prompt builder, extractor, controller or `generate` CLI exists yet. The adder4 task text and the prompt are placeholders for M2-C (`benchmarks/local_tasks.py`) and M2-B (`prompts.py`). Mock usage and cost are null by design.
+**These are not run outputs.** They are built with fixed IDs and timestamps by [`tests/unit/generation_examples.py`](../../../tests/unit/generation_examples.py). The public adder4 task, reviewed registry, prompt builder and mock now exist. The extractor and ANSI interface checker passed independent re-review. [M2-C review R2](../../reviews/M2C_EXTRACTION_REVIEW_R2.md). The storage coordinator is implemented and reviewed. The controller and mock `generate` CLI passed independent review. Single-hop replay is implemented and awaits independent review. The examples here illustrate records. To replay, supply a `response.json` linked from a completed run. [M2-F handoff](../../reviews/M2F_REPLAY_HANDOFF_R1.md). [M2-D review R4](../../reviews/M2D_STORAGE_REVIEW_R4.md). These original fixed examples retain their illustrative prompt and are not regenerated as runtime evidence. [M2-B review R2](../../reviews/M2B_MOCK_REVIEW_R2.md) approves the delivered prompt/mock/registry slice with non-blocking issues; fixture-I/O normalization is verified fixed. Mock usage and cost are null by design.
 
 The examples form **four coherent scenarios with distinct IDs**: (1) a reviewed mock case run generation-only, (2) a provider error, (3) an interface mismatch, and (4) a replay of live-model output in verify mode. Every scenario uses the same public request content, so all four share one request fingerprint.
 
@@ -37,7 +37,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tests/unit/generation_examples.py --w
 - **IDs versus hashes.** IDs identify attempts and hashes identify bytes. Identical bytes produced by different requests keep distinct candidate IDs.
 - **Request fingerprint** (version 1). It is a canonical-JSON SHA-256 over the public task identity and content hash, the prompt version and hash, the model label, the settings and the output limit. It excludes IDs, timestamps, adapter identity and paths. It is a reproducibility key, not proof of authorship.
 - **Consistency is not authority.** `check_candidate_consistency`, `check_one_shot_result` and `check_attempt_links` validate a record's internal consistency. A stored or replayed record never grants execution. The controller (M2-E) must re-derive origin from the closed reviewed-fixture registry (M2-C) and the exact candidate bytes. Model-generated RTL remains blocked (DECISIONS M1-D5, Q05).
-- **Terminal outcomes** (proposed M2-P4) are pinned in `models.GENERATION_OUTCOMES`:
+- **Terminal outcomes** (adopted M2-P4) are pinned in `models.GENERATION_OUTCOMES`:
   - `fail`: `extraction_error`, `interface_mismatch`, and M1's `candidate_policy_violation` at the admission stage.
   - `unknown`: `provider_error`, `response_truncated`, `response_too_large`, `candidate_too_large`, `unsupported_interface`, `provenance_blocked`, `generation_only`. Oversize responses and candidates are harness bounds, so they are `unknown`, consistent with M1's handling of an oversize candidate.
   - Verification outcomes keep M1's verdict and category unchanged.

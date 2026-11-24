@@ -12,6 +12,10 @@ dependencies = []  # runtime uses the standard library only
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Live demo L2a: the Anthropic Messages API adapter (providers/anthropic.py). Optional;
+# offline mock/replay never imports it. Pinned to the releases the adapter was tested against;
+# httpx2 is pinned too because the adapter installs its deadline cap on httpx2's socket layer.
+live = ["anthropic==2.13.0", "httpx2==2.16.2"]
 
 [project.scripts]
 verilog-copilot = "verilog_copilot.cli:main"

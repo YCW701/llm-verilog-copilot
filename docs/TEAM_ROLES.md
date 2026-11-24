@@ -32,7 +32,7 @@ The four roles below are **proposed technical responsibilities, not confirmed in
 
 **Documentation and deliverables:** maintain supported RTL subset, simulator versions/commands, execution limitations, checker rules and safety evidence. For M2, lead M2-C public task, reviewed generation fixture registry and supported interface checks; coordinate extraction semantics with Role 2. Preserve all existing trusted M1 fixtures and hash pins.
 
-**Required M7 responsibility (proposed, November 15 scope update):** lead FPGA board integration, an explicit board wrapper, pin/clock/reset constraints and on-board functional I/O checks for a simulation-passing candidate. Coordinate access and requirements early; no board or toolchain is assumed.
+**Required fall M3 and final M7 responsibility (proposed):** lead board/tool qualification, a known-good programming smoke test, FPGA integration, an explicit board wrapper, pin/clock/reset constraints and physical I/O checks for a simulation-passing candidate. Begin this work alongside the repair implementation. Board and toolchain access remain unconfirmed.
 
 **Cross-review:** review Role 2's output checks/feedback and Role 4's benchmark qualification and synthesis RTL/tool assumptions. Role 1 reviews process orchestration/provenance; Role 4 checks checker qualification and result interpretation.
 
@@ -44,7 +44,7 @@ The four roles below are **proposed technical responsibilities, not confirmed in
 
 **Documentation and deliverables:** maintain experiment protocols, provenance records, reproducible reports and synthesis setup/limitations. Propose coordination of the shared results table every two weeks starting at the baseline; its location and named custodian require team agreement. For M2, lead M2-D generation artifact/evidence implementation and tests under Role 1's schema contract; review M2-F replay. This is substantial implementation work without prematurely building M4 metrics or M5 synthesis. An early synthesis feasibility note requires a separate bounded assignment.
 
-**Required M7 responsibility (proposed):** own the hardware build/programming evidence, candidate/bitstream provenance, FPGA resource/timing report interpretation and demonstration observations alongside Role 3. Keep hardware observations distinct from benchmark metrics and the M5 synthesis/STA results. Role 1 reviews reproduction instructions; all four students contribute to the final demo.
+**Required fall M3 and final M7 responsibility (proposed):** own hardware build/programming evidence, candidate/bitstream provenance, FPGA resource/timing report interpretation and physical demonstration observations alongside Role 3. Keep hardware observations distinct from benchmark metrics and M5 synthesis/STA results. Role 1 reviews reproduction instructions, and Role 2 maintains generation/repair provenance. All four students contribute to the demonstration.
 
 **Cross-review:** Role 1 reviews storage/report provenance and reproducibility; Role 3 reviews benchmark/checker and synthesis correctness. Review provider replay/failure accounting with Role 2.
 
@@ -56,7 +56,7 @@ The four roles below are **proposed technical responsibilities, not confirmed in
 | Providers, prompts, extraction, generation and repair policy | Role 2 | Role 3 for RTL/feedback integrity; Role 4 for replay/accounting |
 | Runner, simulator, checker interpretation, RTL admission and isolation | Role 3 | Role 1 for lifecycle/integration; Role 4 for qualification evidence |
 | Benchmark adapters, sampling/metrics, comparisons, synthesis/timing | Role 4 | Role 3 for RTL/tool correctness; Role 1 for provenance/reproduction |
-| Required M7 FPGA board demonstration | Role 3: RTL/board integration; Role 4: build/timing/demo evidence | Role 1: reproducibility; Role 2: generated-core provenance |
+| Required fall M3 and final M7 FPGA demonstrations | Role 3: RTL/board integration; Role 4: build/timing/demo evidence | Role 1: reproducibility; Role 2: generated-core provenance |
 | M2 generation artifact coordinator and evidence tests | Role 4 implements the agreed contract | Role 1 reviews schema/storage; Role 2 reviews replay compatibility |
 
 Role 3 returns structured verification evidence; it does not decide campaign denominators. Role 4 owns numerical aggregation and reports incomplete coverage explicitly. Role 2 proposes sanitized feedback; Roles 3/4 check oracle integrity and evaluation leakage. Role 1 integrates these contracts without embedding provider SDKs or benchmark-specific rules in the controller.

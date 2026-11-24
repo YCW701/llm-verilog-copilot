@@ -189,3 +189,415 @@ def screen_candidate_rtl(source: bytes) -> list[str]:
             break
         violations.append(violation)
     return violations
+
+
+# =============================================================================
+# M2-C: response extraction and ANSI-only interface checks (generation schema "1")
+# =============================================================================
+#
+# Pure functions over provider responses and candidate bytes: no I/O, no tool
+# runs, no rewriting. Statuses and category maps are the adopted M2-A contract
+# (models.ExtractionStatus / InterfaceStatus, DECISIONS section 7, M2-P3).
+# The M1 admission screen above is unchanged and still runs separately on the
+# exact candidate bytes; the interface check never takes over its job, so a
+# policy violation stays fail / candidate_policy_violation.
+
+import collections  # noqa: E402
+
+from verilog_copilot import models as _m  # noqa: E402  (additive section; models never imports rtl)
+
+EXTRACTOR_VERSION = "m2c-1"
+INTERFACE_CHECKER_VERSION = "m2c-1"
+SUPPORTED_FENCE_LANGUAGES = frozenset({"", "verilog"})
+
+_LINE_RE_B = re.compile(rb"\r\n|\n|\r")
+_FENCE_RE_B = re.compile(rb"```(?P<info>[^\r\n]*)")
+
+
+def _diagnostics(items: list[str]) -> tuple[str, ...]:
+    cap = _m.MAX_GENERATION_DIAGNOSTICS
+    if len(items) <= cap:
+        return tuple(items)
+    return tuple(items[:cap]) + (f"further diagnostics not listed (limit {cap})",)
+
+
+def _extraction(status: _m.ExtractionStatus, *diagnostics: str, method: _m.ExtractionMethod = None,
+                span: tuple[int, int] | None = None, data: bytes | None = None) -> _m.ExtractionResult:
+    if span is None:
+        return _m.ExtractionResult(status, _m.ExtractionMethod.NONE, EXTRACTOR_VERSION, None, None, None, None,
+                                   _diagnostics(list(diagnostics)))
+    return _m.ExtractionResult(status, method, EXTRACTOR_VERSION, span[0], span[1], _m.sha256_bytes(data),
+                               len(data), _diagnostics(list(diagnostics)))
+
+
+def _lines(raw: bytes) -> list[tuple[int, int, int]]:
+    """(start, content_end, next_start) for each line; LF, CRLF and lone CR end a
+    line, consistent with the M1 lexer."""
+    out, pos = [], 0
+    for m in _LINE_RE_B.finditer(raw):
+        out.append((pos, m.start(), m.end()))
+        pos = m.end()
+    if pos < len(raw):
+        out.append((pos, len(raw), len(raw)))
+    return out
+
+
+def extract_rtl(response: _m.GenerationResponse, *, max_response_bytes: int,
+                max_candidate_bytes: int) -> _m.ExtractionResult:
+    """Locate the candidate RTL inside a provider response without changing it.
+
+    Supported forms (adopted M2-P3): the whole response as raw RTL, or exactly one
+    fenced block opened by a column-0 ```` ``` ```` line tagged ``verilog`` or
+    untagged and closed by a bare ```` ``` ```` line. The candidate is exactly
+    ``raw_text.encode('utf-8')[span_start:span_end]``; surrounding prose is
+    excluded only by offsets. Line endings and every other byte are preserved.
+
+    Responses the provider stage must classify (error, truncated by length,
+    over ``max_response_bytes``, or internally inconsistent) return ``not_run``
+    with no candidate; their category comes from ``models.classify_response``."""
+    if response.status is not _m.ResponseStatus.OK or not isinstance(response.raw_text, str):
+        return _extraction(_m.ExtractionStatus.NOT_RUN, "provider returned no response text")
+    try:
+        raw = response.raw_text.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        return _extraction(_m.ExtractionStatus.INVALID_ENCODING,
+                           f"response text is not encodable as UTF-8 ({exc.reason} at {exc.start})")
+    problems = _m.check_response(response)
+    if problems:
+        return _extraction(_m.ExtractionStatus.NOT_RUN, "response record is inconsistent: " + "; ".join(problems))
+    category = _m.classify_response(response, max_response_bytes)
+    if category is not None:
+        return _extraction(_m.ExtractionStatus.NOT_RUN,
+                           f"response classified at the provider stage as {category.value}; nothing extracted")
+    if b"\x00" in raw:
+        return _extraction(_m.ExtractionStatus.INVALID_ENCODING, "response contains NUL bytes")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return _extraction(_m.ExtractionStatus.INVALID_ENCODING, "response starts with a UTF-8 byte-order mark")
+    if not raw.strip():
+        return _extraction(_m.ExtractionStatus.EMPTY_RESPONSE, "response is empty or whitespace only")
+
+    lines = _lines(raw)
+    fences = []  # (line index, info string)
+    for idx, (start, end, _) in enumerate(lines):
+        line = raw[start:end]
+        stripped = line.lstrip(b" \t")
+        if stripped.startswith((b"```", b"~~~")):
+            if stripped != line or not line.startswith(b"```"):  # indented, or a ~~~ fence
+                return _extraction(_m.ExtractionStatus.MALFORMED_FENCE,
+                                   f"line {idx + 1}: only column-0 ``` fences are supported")
+            if line.startswith(b"````"):
+                return _extraction(_m.ExtractionStatus.MALFORMED_FENCE,
+                                   f"line {idx + 1}: fences of four or more backticks are not supported")
+            info = _FENCE_RE_B.match(line).group("info").rstrip(b" \t")
+            fences.append((idx, info))
+
+    if not fences:
+        if len(raw) > max_candidate_bytes:
+            return _extraction(_m.ExtractionStatus.TOO_LARGE,
+                               f"raw candidate is {len(raw)} bytes, above the {max_candidate_bytes}-byte limit")
+        return _extraction(_m.ExtractionStatus.OK, method=_m.ExtractionMethod.RAW, span=(0, len(raw)), data=raw)
+    if len(fences) % 2:
+        return _extraction(_m.ExtractionStatus.MALFORMED_FENCE, f"{len(fences)} fence lines: a block is not closed")
+    blocks = [(fences[k], fences[k + 1]) for k in range(0, len(fences), 2)]
+    for (_, _), (close_idx, close_info) in blocks:
+        if close_info:
+            return _extraction(_m.ExtractionStatus.MALFORMED_FENCE,
+                               f"line {close_idx + 1}: a closing fence cannot carry an info string")
+    if len(blocks) > 1:
+        return _extraction(_m.ExtractionStatus.MULTIPLE_BLOCKS,
+                           f"{len(blocks)} fenced blocks; extraction never picks one")
+    (open_idx, info), (close_idx, _) = blocks[0]
+    try:
+        language = info.decode("ascii")
+    except UnicodeDecodeError:
+        language = None
+    if language not in SUPPORTED_FENCE_LANGUAGES:
+        shown = info.decode("utf-8", "replace")[:40]
+        return _extraction(_m.ExtractionStatus.UNSUPPORTED_FENCE_LANGUAGE,
+                           f"fence language {shown!r} is not supported (use ```verilog or an untagged fence)")
+    span = (lines[open_idx][2], lines[close_idx][0])
+    body = raw[span[0]:span[1]]
+    if not body.strip():
+        return _extraction(_m.ExtractionStatus.EMPTY_RESPONSE, "the fenced block is empty")
+    if len(body) > max_candidate_bytes:
+        return _extraction(_m.ExtractionStatus.TOO_LARGE,
+                           f"candidate is {len(body)} bytes, above the {max_candidate_bytes}-byte limit")
+    return _extraction(_m.ExtractionStatus.OK, method=_m.ExtractionMethod.FENCED, span=span, data=body)
+
+
+def extracted_bytes(response: _m.GenerationResponse, result: _m.ExtractionResult) -> bytes:
+    """The exact candidate bytes for an ``ok`` extraction, re-verified against the
+    recorded span and hash. Raises ValueError otherwise."""
+    if result.status is not _m.ExtractionStatus.OK or not isinstance(response.raw_text, str):
+        raise ValueError("no extracted candidate")
+    problems = _m.check_extraction(result, response.raw_text)
+    if problems:
+        raise ValueError("; ".join(problems))
+    return response.raw_text.encode("utf-8")[result.span_start:result.span_end]
+
+
+# --- ANSI-only interface check ------------------------------------------------------
+
+_TOKEN_RE = re.compile(r"""
+    (?P<ws>\s+)
+  | (?P<directive>`[A-Za-z_][A-Za-z0-9_$]*)
+  | (?P<escaped>\\\S+)
+  | (?P<system>\$[A-Za-z0-9_$]*)
+  | (?P<ident>[A-Za-z_][A-Za-z0-9_$]*)
+  | (?P<number>\d[\d_]*(?:\.\d+)?(?:'[sS]?[bBoOdDhH][0-9a-fA-FxXzZ?_]+)?|'[sS]?[bBoOdDhH][0-9a-fA-FxXzZ?_]+)
+  | (?P<attr>\(\*)
+  | (?P<punct>.)
+""", re.X | re.S)
+_DIRECTIONS = {"input": _m.PortDirection.INPUT, "output": _m.PortDirection.OUTPUT, "inout": _m.PortDirection.INOUT}
+_SUPPORTED_NET_TYPES = frozenset({"wire", "reg"})
+_OTHER_TYPES = frozenset({"tri", "tri0", "tri1", "wand", "wor", "triand", "trior", "trireg", "supply0", "supply1",
+                          "uwire", "integer", "real", "realtime", "time", "logic", "bit", "var", "unsigned",
+                          "byte", "shortint", "int", "longint"})
+_SIMPLE_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# Range bounds: plain decimal, at most 9 digits, checked before int() so a huge
+# literal can never reach integer conversion (review M2C-R1-I1).
+MAX_RANGE_DIGITS = 9
+_DECIMAL_RE = re.compile(r"\d{1,%d}" % MAX_RANGE_DIGITS)
+
+
+class _Unsupported(Exception):
+    pass
+
+
+def _tokens(code: str) -> list[tuple[str, str, int]]:
+    out = []
+    for m in _TOKEN_RE.finditer(code):
+        if m.lastgroup != "ws":
+            out.append((m.lastgroup, m.group(), m.start()))
+    return out
+
+
+def _parse_port_item(item: list[tuple[str, str, int]], previous: _m.PortSpec | None) -> _m.PortSpec:
+    texts = [t for _, t, _ in item]
+    if not texts:
+        raise _Unsupported("empty entry in the port list")
+    if any(kind == "attr" for kind, _, _ in item):
+        raise _Unsupported("attributes in the port list are not supported")
+    if texts[0] not in _DIRECTIONS:
+        if len(item) == 1 and item[0][0] == "ident":
+            if previous is None:
+                raise _Unsupported("non-ANSI port list (ports declared outside the header) is not supported")
+            return _check_name(texts[0], _m.PortSpec(texts[0], previous.direction, previous.signed,
+                                                    previous.msb, previous.lsb))
+        raise _Unsupported(f"cannot read port entry {' '.join(texts)[:60]!r}")
+    direction, k, signed, msb, lsb = _DIRECTIONS[texts[0]], 1, False, None, None
+    if k < len(texts) and texts[k] in _SUPPORTED_NET_TYPES:
+        k += 1
+    if k < len(texts) and texts[k] in _OTHER_TYPES:
+        raise _Unsupported(f"port type {texts[k]!r} is outside the supported subset (wire or reg)")
+    if k < len(texts) and texts[k] == "signed":
+        signed, k = True, k + 1
+    if k < len(texts) and texts[k] == "[":
+        if k + 4 >= len(texts) or texts[k + 2] != ":" or texts[k + 4] != "]" \
+                or not _DECIMAL_RE.fullmatch(texts[k + 1]) or not _DECIMAL_RE.fullmatch(texts[k + 3]):
+            raise _Unsupported(f"port ranges must be constant decimal [msb:lsb] with at most "
+                               f"{MAX_RANGE_DIGITS} digits per bound")
+        msb, lsb, k = int(texts[k + 1]), int(texts[k + 3]), k + 5
+        if k < len(texts) and texts[k] == "[":
+            raise _Unsupported("multiple packed dimensions are not supported")
+    if k != len(texts) - 1:
+        raise _Unsupported(f"cannot read port declaration {' '.join(texts)[:60]!r}")
+    return _check_name(texts[k], _m.PortSpec(texts[k], direction, signed, msb, lsb))
+
+
+def _check_name(name: str, port: _m.PortSpec) -> _m.PortSpec:
+    if not _SIMPLE_NAME_RE.fullmatch(name):
+        raise _Unsupported(f"port name {name!r} is not a simple identifier")
+    return port
+
+
+def _split_ports(tokens, start: int) -> tuple[list[list[tuple[str, str, int]]], int]:
+    """Split ``( ... )`` starting at ``tokens[start] == '('``; return items and the
+    index after the closing parenthesis."""
+    items, current, depth, i = [], [], 0, start + 1
+    while i < len(tokens):
+        kind, text, _ = tokens[i]
+        if text == "(":
+            depth += 1
+        elif text == ")":
+            if depth == 0:
+                if current or items:
+                    items.append(current)
+                return items, i + 1
+            depth -= 1
+        elif text == "," and depth == 0:
+            items.append(current)
+            current = []
+            i += 1
+            continue
+        if kind == "directive":
+            raise _Unsupported(f"compiler directive {text} in the module header is not supported")
+        current.append(tokens[i])
+        i += 1
+    raise _Unsupported("the port list is not closed")
+
+
+def _parse_module(tokens, i: int, notes: list[str]) -> tuple[dict, int]:
+    """Parse the module starting at ``tokens[i]`` (``module``). Returns a record
+    and the index after its ``endmodule`` (or the end of input)."""
+    rec = {"name": tokens[i + 1][1], "ports": None, "unsupported": []}
+    if tokens[i][1] == "macromodule":
+        rec["unsupported"].append("macromodule is not supported")
+    j = i + 2
+    try:
+        if tokens[j][1] == "#":
+            raise _Unsupported("parameter port lists are not supported (unparameterized modules only)")
+        if tokens[j][1] == ";":
+            rec["ports"], j = [], j + 1
+        else:
+            items, j = _split_ports(tokens, j)
+            ports, previous = [], None
+            for item in items:
+                previous = _parse_port_item(item, previous)
+                ports.append(previous)
+            rec["ports"] = ports
+            if j >= len(tokens) or tokens[j][1] != ";":
+                raise _Unsupported("expected ';' after the port list")
+            j += 1
+    except _Unsupported as exc:
+        rec["unsupported"].append(str(exc))
+        while j < len(tokens) and tokens[j][1] != ";":
+            j += 1
+        j += 1
+    except IndexError:
+        rec["unsupported"].append("the module header is incomplete")
+        return rec, len(tokens)
+    depth = 0  # function/task nesting, where input/output declarations are legal
+    while j < len(tokens):
+        text = tokens[j][1]
+        if text == "endmodule":
+            return rec, j + 1
+        if text in ("module", "macromodule"):
+            rec["unsupported"].append("a nested or second module declaration is not supported")
+        elif text in ("function", "task"):
+            depth += 1
+        elif text in ("endfunction", "endtask"):
+            depth = max(0, depth - 1)
+        elif text == "parameter":
+            rec["unsupported"].append("body 'parameter' makes the module parameterized (use localparam)")
+        elif text in _DIRECTIONS and depth == 0:
+            rec["unsupported"].append("port declarations in the module body (non-ANSI style) are not supported")
+        j += 1
+    notes.append("no endmodule found; left to the compiler")
+    return rec, j
+
+
+def _compare_ports(expected: tuple[_m.PortSpec, ...], observed: list[_m.PortSpec]) -> list[str]:
+    problems = []
+    names = [p.name for p in observed]
+    counts = collections.Counter(names)  # single pass (review M2C-R1-I3)
+    for name in sorted(n for n, c in counts.items() if c > 1):
+        problems.append(f"port {name!r} is declared more than once")
+    by_name = {p.name: p for p in observed}
+    want = {p.name: p for p in expected}
+    for name in [p.name for p in expected if p.name not in by_name]:
+        problems.append(f"missing port {name!r}")
+    for name in [p.name for p in observed if p.name not in want]:
+        problems.append(f"unexpected port {name!r}")
+    for exp in expected:
+        got = by_name.get(exp.name)
+        if got is None:
+            continue
+        if got.direction is not exp.direction:
+            problems.append(f"port {exp.name!r}: direction {got.direction.value}, expected {exp.direction.value}")
+        if (got.msb, got.lsb) != (exp.msb, exp.lsb):
+            problems.append(f"port {exp.name!r}: range {_range(got)}, expected {_range(exp)}")
+        if got.signed is not exp.signed:
+            problems.append(f"port {exp.name!r}: {'signed' if got.signed else 'unsigned'}, expected "
+                            f"{'signed' if exp.signed else 'unsigned'}")
+    return list(dict.fromkeys(problems))
+
+
+def _range(port: _m.PortSpec) -> str:
+    return "scalar" if port.msb is None else f"[{port.msb}:{port.lsb}]"
+
+
+def validate_interface(candidate: bytes, task: _m.TaskSpec) -> _m.InterfaceCheck:
+    """Compare the candidate's declared module interface with the public task.
+
+    ``ok``: exactly one module named ``task.top_module`` whose ANSI header declares
+    exactly the task's ports (direction, range orientation, signedness). It says
+    nothing about behavior or synthesizability. ``mismatch``: a definite
+    difference, including no module declaration at all. ``unsupported``: a legal
+    form outside the adopted subset (parameters, non-ANSI or mixed ports,
+    non-constant ranges, other port types, multiple modules, ...).
+
+    Body contents are not parsed: body syntax errors stay for the compiler, and
+    constructs the M1 admission screen rejects (system tasks, directives other
+    than `timescale, force/defparam, ...) are left to that screen."""
+    expected_ports = tuple(task.ports)
+
+    def result(status, diagnostics, observed_top=None, observed_ports=None):
+        return _m.InterfaceCheck(status, task.top_module, expected_ports, observed_top, observed_ports,
+                                 _diagnostics(diagnostics))
+
+    if not isinstance(candidate, bytes):
+        return result(_m.InterfaceStatus.UNSUPPORTED, ["candidate must be bytes"])
+    try:
+        text = candidate.decode("utf-8")
+    except UnicodeDecodeError:
+        return result(_m.InterfaceStatus.UNSUPPORTED, ["candidate is not valid UTF-8"])
+    if "\x00" in text:
+        return result(_m.InterfaceStatus.UNSUPPORTED, ["candidate contains NUL bytes"])
+    notes: list[str] = []
+    code, lexical = _blank_comments_and_strings(text, _line_lookup(text))
+    notes.extend(lexical)
+    tokens = _tokens(code)
+
+    modules, i, stray = [], 0, False
+    while i < len(tokens):
+        kind, value, pos = tokens[i]
+        if kind == "directive":
+            end = _LINE_END_RE.search(code, pos)
+            stop = len(code) if end is None else end.start()
+            while i < len(tokens) and tokens[i][2] < stop:
+                i += 1
+            continue
+        is_decl = (value in ("module", "macromodule") and i + 2 < len(tokens) and tokens[i + 1][0] == "ident"
+                   and tokens[i + 2][1] in ("(", ";", "#"))
+        if is_decl:
+            rec, i = _parse_module(tokens, i, notes)
+            modules.append(rec)
+            continue
+        if value in ("module", "macromodule") and i + 1 < len(tokens) and tokens[i + 1][0] == "escaped":
+            # An escaped name (e.g. "\adder4 ") may denote the required top module, so
+            # it is a declaration outside the subset, never "missing" (review M2C-R1-I2).
+            modules.append({"name": tokens[i + 1][1], "ports": None, "escaped": True,
+                            "unsupported": ["escaped module names are not supported"]})
+            i += 2
+            while i < len(tokens) and tokens[i][1] != "endmodule":
+                i += 1
+            i += 1
+            continue
+        if not stray:
+            notes.append(f"text outside a module declaration near {value[:20]!r}; left to the compiler")
+            stray = True
+        i += 1
+
+    if not modules:
+        return result(_m.InterfaceStatus.MISMATCH, [f"required top module {task.top_module!r} is not declared"] + notes)
+    if len(modules) > 1:
+        names = ", ".join(repr(r["name"]) for r in modules[:5])
+        return result(_m.InterfaceStatus.UNSUPPORTED,
+                      [f"{len(modules)} module declarations ({names}); one module only"] + notes)
+    rec = modules[0]
+    ports = tuple(rec["ports"]) if rec["ports"] is not None and not rec["unsupported"] else None
+    if rec.get("escaped"):
+        return result(_m.InterfaceStatus.UNSUPPORTED, rec["unsupported"] + notes, None, None)
+    if rec["name"] != task.top_module:
+        return result(_m.InterfaceStatus.MISMATCH,
+                      [f"top module is {rec['name']!r}, expected {task.top_module!r}"] + rec["unsupported"] + notes,
+                      rec["name"], ports)
+    if rec["unsupported"]:
+        return result(_m.InterfaceStatus.UNSUPPORTED, rec["unsupported"] + notes, rec["name"], None)
+    problems = _compare_ports(expected_ports, rec["ports"])
+    if problems:
+        return result(_m.InterfaceStatus.MISMATCH, problems + notes, rec["name"], ports)
+    if [p.name for p in rec["ports"]] != [p.name for p in expected_ports]:
+        notes.append("port order differs from the task (ports are connected by name)")
+    return result(_m.InterfaceStatus.OK, notes, rec["name"], ports)

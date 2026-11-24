@@ -1,0 +1,30 @@
+{
+  "task_id": "adder4",
+  "candidate_sha256": "f9974f58b4182d3c06d3a9ab928dc604474e854ed12bf820f214e748f658abce",
+  "candidate_origin": "model_generated",
+  "blocked_reason": "no_adopted_policy",
+  "rtl_screen": "not_run",
+  "policy_violations": [],
+  "compile": {
+    "status": "not_run",
+    "tool_version": null,
+    "process": null,
+    "version_probe": null,
+    "message": ""
+  },
+  "simulation": {
+    "status": "not_run",
+    "tool_version": null,
+    "process": null,
+    "version_probe": null,
+    "message": ""
+  },
+  "checker": null,
+  "verdict": "unknown",
+  "failure_category": "execution_policy_blocked",
+  "message": "no adopted isolation policy (Q05 open); nothing was executed",
+  "receipt": null,
+  "started_at": "2026-11-23T00:00:00+00:00",
+  "duration_s": 0.0,
+  "isolated_schema_version": "1"
+}

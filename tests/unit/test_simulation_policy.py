@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -176,3 +177,19 @@ def test_nonzero_version_probe_exit_is_recorded_not_blocking(tmp_path, candidate
     res = _verify(tmp_path, candidate("correct"), find_tools(tool, tool))
     assert res.compile.version_probe.exit_code == 1 and res.compile.tool_version == "Stub Icarus Verilog version 0"
     assert res.compile.status is StageStatus.OK
+
+
+def test_same_basename_wrappers_keep_separate_version_evidence(tmp_path, candidate):
+    compile_dir = tmp_path / "compiler"
+    simulator_dir = tmp_path / "simulator"
+    compile_dir.mkdir()
+    simulator_dir.mkdir()
+    compiler = _stub(compile_dir / "tool", COMPILE_OK.replace("version 0", "version compiler"))
+    simulator = _stub(simulator_dir / "tool", VERSION_THEN.replace("version 0", "version simulator") + "exit 0\n")
+    result = _verify(tmp_path, candidate("correct"), find_tools(compiler, simulator))
+    compile_probe = result.compile.version_probe
+    simulation_probe = result.simulation.version_probe
+    assert compile_probe.stdout_path != simulation_probe.stdout_path
+    assert compile_probe.stderr_path != simulation_probe.stderr_path
+    assert "version compiler" in Path(compile_probe.stdout_path).read_text()
+    assert "version simulator" in Path(simulation_probe.stdout_path).read_text()
