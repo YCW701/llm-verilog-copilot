@@ -5,6 +5,8 @@
 **Author:** Codex, planning and technical review  
 **Status:** Proposed implementation slices; no live integration, sandbox or webpage is implemented by this document.
 
+**Q05 update, November 30, 2026:** the user adopted the R2-qualified single-Mac Docker Desktop Icarus profile in [DECISIONS LD-D5](../DECISIONS.md#ld-d5--single-mac-q05-icarus-execution-policy-adopted-november-30-2026). This supersedes the original unresolved/runtime-unavailable planning statements for this host only. Policy version `"1"` and profile digest `f7a96dc7d0ec80761f85dbdb040782a1fde216361ef61592c49b8143536e0952` require a separately reviewed code enablement change; current registries remain empty. [Review R2](../reviews/M3L3_ISOLATION_REVIEW_R2.md) records technical qualification and Minor late-log-I/O follow-up R2-N1 for L4. Other hosts, synthesis and FPGA tools remain unqualified; Q02 readiness and physical FPGA acceptance remain open. This update makes no paid call or implementation change.
+
 ## 1. Goal and scope
 
 The user wants a working online software demonstration before proceeding with FPGA implementation. Interpret **online** as a Python application calling the real Anthropic Claude Messages API, with a simple browser interface running locally on the demo laptop. Public hosting, remote users and a production web service are outside this first demo. This interpretation is a planning recommendation, not an additional faculty requirement.
@@ -209,7 +211,7 @@ Claude Code performs the assigned implementation slices and writes unique handof
 | --- | --- |
 | Meaning of online | Plan assumes local webpage plus internet API, no public deployment. Confirm only if the team actually requires remote hosting. |
 | Q02: credentials, quota, data use and spend | **Partially resolved:** model/effort selected and US$25 / US$5 / US$1 spending policy adopted in LD-D4. Account/quota and data-use readiness remain open; enforcement is not yet implemented. Never paste keys into reports/chat. |
-| Q05: concrete isolation host/runtime | Unresolved. Recommend the qualified VM-backed worker described above. No runtime executable was found on PATH; a host must be available and independently tested before model-produced RTL tools run. |
+| Q05: concrete isolation host/runtime | **Adopted for this one Mac, November 30, 2026 (LD-D5)** following independent L3 R2 qualification. The exact daemon/engine/image-bound profile must be enabled through a separately reviewed change. Keep other hosts and host fallback blocked; synthesis/FPGA tool execution needs separate qualification. |
 | Live limits/schema and dependency versions | Proposed here. L1 freezes compatibility; optional SDK/UI versions are pinned only after installation/qualification under their implementation claims. Offline defaults and legacy records remain unchanged. |
 | UI and verified task scope | Recommend optional Streamlit on localhost and `adder4` first. New checked tasks and any seeded-live repair mode require explicit task-specific evidence and claims. |
 | Team ownership | Q01 named assignments remain open; use the role allocation above without inventing student assignments. |

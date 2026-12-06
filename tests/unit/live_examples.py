@@ -64,13 +64,19 @@ def _fenced(body: bytes) -> str:
 # --- configuration and profile ---------------------------------------------------------------------
 
 
+# The L1 examples were written under LD-D4's US$25 total and stay as historical contract records
+# (demo_v1 contract §10 item 6): a new run refuses these configurations; the results stay inspectable.
+HISTORICAL_SPEND = L.HISTORICAL_SPEND_BOUNDS
+
+
 def config_generate_only() -> L.LiveRunConfig:
-    return L.LiveRunConfig("adder4", L.LiveMode.GENERATE_ONLY, Path("runs/live-example-generate"))
+    return L.LiveRunConfig("adder4", L.LiveMode.GENERATE_ONLY, Path("runs/live-example-generate"),
+                           spend=HISTORICAL_SPEND)
 
 
 def config_verify_isolated() -> L.LiveRunConfig:
     return L.LiveRunConfig("adder4", L.LiveMode.VERIFY_ISOLATED, Path("runs/live-example-verify"),
-                           execution_profile_id=PROFILE.profile_id)
+                           execution_profile_id=PROFILE.profile_id, spend=HISTORICAL_SPEND)
 
 
 PROFILE = L.ExecutionProfile(
@@ -227,7 +233,7 @@ def _result(n: int, mode: L.LiveMode, attempts: tuple[L.LiveAttempt, ...], stop:
         token_count_calls=len(attempts), repairs_invoked=len(attempts) - 1, prepared_not_invoked=0,
         transport_retries=0, usage_input_tokens=None, usage_output_tokens=None,
         reserved_microusd=L.PROPOSED_SPEND_POLICY.trajectory_reservation_microusd, estimated_microusd=None,
-        limits=LIMITS, spend=L.PROPOSED_SPEND_POLICY, started_at=T0, finished_at=T1, duration_s=30.0)
+        limits=LIMITS, spend=HISTORICAL_SPEND, started_at=T0, finished_at=T1, duration_s=30.0)
 
 
 def result_generate_only() -> L.LiveResult:
@@ -287,4 +293,4 @@ if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))
 
 
-__all__ = ["EXAMPLES_DIR", "PROFILE", "PROFILE_SHA256", "TRUSTED", "examples", "render"]
+__all__ = ["EXAMPLES_DIR", "HISTORICAL_SPEND", "PROFILE", "PROFILE_SHA256", "TRUSTED", "examples", "render"]

@@ -1,0 +1,16 @@
+{
+  "kind": "custom",
+  "custom_spec_version": "2",
+  "spec_sha256": "3183b7fc04e14a6592ebbc523162c6110dea9f375b3be94afc1e4b388c9e0218",
+  "record": {
+    "custom_spec_version": "2",
+    "label": "Traffic light controller",
+    "description": "A traffic light controller for a two-way intersection. Each direction is green for 8 clock cycles, then yellow for 2, then red while the other direction runs. A synchronous active-high reset starts with north-south green.",
+    "top_module": "traffic_light_controller",
+    "top_module_origin": "derived",
+    "interface": "model_selected",
+    "ports": null,
+    "clock": null,
+    "reset": null
+  }
+}

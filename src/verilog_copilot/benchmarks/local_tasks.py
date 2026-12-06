@@ -26,7 +26,19 @@ _TASKS: dict[str, TaskSpec] = {
     ),
 }
 
-for _task in _TASKS.values():  # registry entries are reviewed code; fail at import if malformed
+RESERVED_TASK_PREFIX = "custom-"  # custom_spec v1 §2.4: user-described tasks only
+
+
+def check_registry_task_id(task_id: str) -> None:
+    """Registry ids never use the custom-task prefix, so a custom id can never
+    resolve to a registry task or its verification bundle."""
+    if task_id.startswith(RESERVED_TASK_PREFIX):
+        raise RuntimeError(f"registry task id {task_id!r} uses the reserved prefix {RESERVED_TASK_PREFIX!r}")
+
+
+for _key, _task in _TASKS.items():  # registry entries are reviewed code; fail at import if malformed
+    check_registry_task_id(_key)
+    check_registry_task_id(_task.task_id)
     if check_task_spec(_task):
         raise RuntimeError(f"invalid public task {_task.task_id}: {check_task_spec(_task)}")
 

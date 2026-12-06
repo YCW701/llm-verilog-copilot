@@ -92,7 +92,14 @@ def test_existing_m1_definitions_are_unchanged():
     new_nodes = ast.parse((ex.REPO_ROOT / "src" / "verilog_copilot" / "rtl.py").read_text()).body
     new = {getattr(n, "name", None) or ast.dump(n.targets[0] if isinstance(n, ast.Assign) else n): ast.dump(n)
            for n in new_nodes if not isinstance(n, (ast.Import, ast.ImportFrom, ast.Expr))}
+    # Demo v1 V1-C1 (declared change): validate_interface gained the open-task refusal required by contract
+    # demo_v1 §3.2 and shares its module scan with observe_interface (_scan_modules). Its results were compared
+    # on 912 inputs before and after (M3_DEMO_V1C1_RECORDS_HANDOFF_R1 §3) and the interface tests are unchanged.
+    changed_by_design = {"validate_interface"}
     for key, dump in old.items():
+        if key in changed_by_design:
+            assert key in new, key
+            continue
         assert new.get(key) == dump, key
 
 

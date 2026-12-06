@@ -25,6 +25,12 @@ from verilog_copilot import repair_models as r
 
 R = dataclasses.replace
 LIMITS = L.PROPOSED_LIVE_LIMITS
+
+
+def check_result(result):
+    """The example results carry LD-D4's US$25 total (historical records, demo_v1 §10), so the
+    structural tests read them as a stored-result reader does."""
+    return L.check_live_result(result, spend_bounds=L.HISTORICAL_SPEND_BOUNDS)
 REPO = Path(__file__).resolve().parents[2]
 TEST_POLICIES = frozenset({L.EXECUTION_POLICY_VERSION})
 TEST_PROFILES = frozenset({ex.PROFILE_SHA256})
@@ -198,7 +204,8 @@ def test_worst_case_reservation_matches_the_plan():
 @pytest.mark.parametrize("changes,needle", [
     (dict(trajectory_reservation_microusd=600_000), "worst-case"),
     (dict(session_ceiling_microusd=500_000), "trajectory <= session"),
-    (dict(development_ceiling_microusd=30_000_000), "proposed"),
+    (dict(development_ceiling_microusd=30_000_000), "current new-run bound (20000000 µUSD)"),
+    (dict(development_ceiling_microusd=20_000_001), "current new-run bound"),
     (dict(trajectory_reservation_microusd=1.5), "integer"),
     (dict(pricing=L.PricingSnapshot(model="other")), "pricing.model"),
     (dict(pricing=L.PricingSnapshot(checked_on="Nov 23")), "checked_on"),
@@ -211,9 +218,18 @@ def test_spend_policy_rules(changes, needle):
 
 
 def test_example_configs_and_loader_round_trip():
+    # V1-B (declared change): the L1 example configs carry LD-D4's US$25 total, so a new run refuses them
+    # (demo_v1 contract §10 item 6). With the current spend policy they round-trip as before.
     for name in ("live_config.generate_only.json", "live_config.verify_isolated.json"):
         data = json.loads((ex.EXAMPLES_DIR / name).read_text(encoding="utf-8"))
-        assert L.load_live_config(data) == ex.examples()[name]
+        assert data["spend"]["development_ceiling_microusd"] == 25_000_000
+        with pytest.raises(L.LiveConfigError) as err:
+            L.load_live_config(data)
+        assert err.value.problems == [
+            "spend.development_ceiling_microusd must be a positive integer no larger than the current new-run "
+            "bound (20000000 µUSD)"]
+        data["spend"] = m.to_jsonable(L.CURRENT_SPEND_POLICY)
+        assert L.load_live_config(data) == R(ex.examples()[name], spend=L.CURRENT_SPEND_POLICY)
     assert L.load_live_config({"task_id": "adder4", "mode": "generate_only", "output_dir": "runs/x"}) == \
         L.LiveRunConfig("adder4", L.LiveMode.GENERATE_ONLY, Path("runs/x"))
 
@@ -275,10 +291,18 @@ def test_secret_scan_names_patterns_without_returning_matches():
 # --- execution gate and isolated evidence ----------------------------------------------------------
 
 
-def test_registries_are_empty_while_q05_is_open():
-    assert L.ADOPTED_EXECUTION_POLICIES == frozenset() and L.QUALIFIED_EXECUTION_PROFILES == frozenset()
-    assert L.execution_gate(ex.PROFILE) is L.IsolationBlockedReason.NO_ADOPTED_POLICY
-    assert L.execution_gate(None) is L.IsolationBlockedReason.NO_ADOPTED_POLICY
+def test_registries_hold_only_the_ld_d5_policy_and_profile():
+    """LD-D5 (November 30, 2026) adopted policy "1" and one daemon-bound profile.
+    The placeholder example profile is still refused; without an adopted policy
+    the gate refuses first, as in L1."""
+    assert L.ADOPTED_EXECUTION_POLICIES == frozenset({"1"})
+    assert L.QUALIFIED_EXECUTION_PROFILES == frozenset(
+        {"f7a96dc7d0ec80761f85dbdb040782a1fde216361ef61592c49b8143536e0952"})
+    assert L.execution_gate(ex.PROFILE) is L.IsolationBlockedReason.PROFILE_UNQUALIFIED
+    assert L.execution_gate(None) is L.IsolationBlockedReason.RUNTIME_UNAVAILABLE
+    empty = frozenset()
+    assert L.execution_gate(ex.PROFILE, adopted_policies=empty, qualified_profiles=empty) \
+        is L.IsolationBlockedReason.NO_ADOPTED_POLICY
 
 
 def test_execution_gate_order():
@@ -404,9 +428,15 @@ def authority(result, **changes):
 
 def test_authority_needs_host_values_and_both_registries():
     result = ex.isolated_pass()
-    problems = L.isolated_authority_problems(result, candidate_sha256=result.candidate_sha256, **HOST)
+    empty = frozenset()
+    problems = L.isolated_authority_problems(result, candidate_sha256=result.candidate_sha256, **HOST,
+                                             adopted_policies=empty, qualified_profiles=empty)
     assert {"the receipt's policy version is not the adopted policy of the host profile",
             "the host profile is not qualified"} <= set(problems)
+    # With the LD-D5 registries the policy is adopted, but the placeholder profile is still not qualified.
+    problems = L.isolated_authority_problems(result, candidate_sha256=result.candidate_sha256, **HOST)
+    assert "the host profile is not qualified" in problems
+    assert "the receipt's policy version is not the adopted policy of the host profile" not in problems
     assert authority(result) == []
     assert authority(result, candidate_sha256="0" * 64)
     assert authority(result, trusted_files=(m.FileRecord("trusted/tb_adder4.v", "2" * 64),))
@@ -420,7 +450,7 @@ def test_authority_needs_host_values_and_both_registries():
 def test_live_repairability_needs_evidence_host_context_and_both_registries():
     attempt = first_attempt()
     assert L.has_repairable_live_evidence(attempt)
-    assert not L.is_live_repairable(attempt)  # no host context; registries empty (Q05 open)
+    assert not L.is_live_repairable(attempt)  # no host context (and an unqualified example profile)
     assert not L.is_live_repairable(attempt, **HOST)  # L1 registries
     assert not L.is_live_repairable(attempt, adopted_policies=TEST_POLICIES, **HOST)
     assert not L.is_live_repairable(attempt, **GRANTED)  # registries but no host context
@@ -474,7 +504,7 @@ def test_offline_is_repairable_still_rejects_model_generated_verification():
 
 def test_example_results_validate():
     for name in ("generate_only", "execution_blocked", "repaired"):
-        assert L.check_live_result(ex.examples()[f"live_result.{name}.json"]) == [], name
+        assert check_result(ex.examples()[f"live_result.{name}.json"]) == [], name
 
 
 def test_stop_reasons_extend_offline_reasons_and_differ_from_categories():
@@ -485,10 +515,10 @@ def test_stop_reasons_extend_offline_reasons_and_differ_from_categories():
 
 def test_mode_rules():
     generate_only = ex.result_generate_only()
-    assert L.check_live_result(R(generate_only, mode=L.LiveMode.VERIFY_ISOLATED))
+    assert check_result(R(generate_only, mode=L.LiveMode.VERIFY_ISOLATED))
     blocked = ex.result_execution_blocked()
     assert any("one attempt and no isolated record" in p
-               for p in L.check_live_result(R(blocked, mode=L.LiveMode.GENERATE_ONLY)))
+               for p in check_result(R(blocked, mode=L.LiveMode.GENERATE_ONLY)))
 
 
 @pytest.mark.parametrize("make,needle", [
@@ -510,7 +540,7 @@ def test_mode_rules():
     (lambda res: R(res, profile=R(L.SELECTED_PROFILE, effort="max")), "profile.effort"),
 ])
 def test_inconsistent_results_are_rejected(make, needle):
-    problems = L.check_live_result(make(repaired()))
+    problems = check_result(make(repaired()))
     assert any(needle in p for p in problems), problems
 
 
@@ -519,10 +549,10 @@ def test_usage_totals_and_estimate_follow_reported_usage():
     a0, a1 = (R(a, usage=m.Usage(1000, 500, False)) for a in res.attempts)
     full = with_attempts(res, a0, a1, usage_input_tokens=2000, usage_output_tokens=1000,
                          estimated_microusd=L.usage_estimate_microusd(2000, 1000, L.PricingSnapshot()))
-    assert L.check_live_result(full) == []
+    assert check_result(full) == []
     partial = with_attempts(res, a0, R(a1, usage=m.Usage(None, 500, False)), usage_input_tokens=None,
                             usage_output_tokens=1000, estimated_microusd=None)
-    assert L.check_live_result(partial) == []
+    assert check_result(partial) == []
 
 
 @pytest.mark.parametrize("make,needle", [
@@ -550,7 +580,7 @@ def test_not_invoked_and_halted_attempts():
                                 final_verdict=m.Verdict.FAIL, final_category="compile_error",
                                 final_candidate_id=res.attempts[0].candidate_id, inference_calls=1,
                                 repairs_invoked=0, prepared_not_invoked=1)
-    assert L.check_live_result(prompt_stop) == []
+    assert check_result(prompt_stop) == []
     stages = tuple(R(s, status=m.StageStatus.OK if i < 5 else m.StageStatus.NOT_RUN, category=None)
                    for i, s in enumerate(res.attempts[1].stages))
     repeat = R(res.attempts[1], outcome=r.AttemptOutcome.HALTED, stages=stages, terminal_stage=None, verdict=None,
@@ -560,14 +590,14 @@ def test_not_invoked_and_halted_attempts():
     halted = with_attempts(res, res.attempts[0], repeat, stop_reason=L.LiveStopReason.REPEATED_CANDIDATE,
                            final_verdict=m.Verdict.FAIL, final_category="compile_error",
                            final_candidate_id=res.attempts[0].candidate_id)
-    assert L.check_live_result(halted) == []
+    assert check_result(halted) == []
     assert L.check_live_attempt(R(repeat, repeat_of_candidate_id=None))
 
 
 def test_credential_text_in_a_result_is_reported():
     res = repaired()
     leaked = with_attempts(res, res.attempts[0], _isolated_with(res.attempts[1], message="sk-ant-abcdefghijk1"))
-    assert "credential-like text found: anthropic_key" in L.check_live_result(leaked)
+    assert "credential-like text found: anthropic_key" in check_result(leaked)
 
 
 # --- layout and record-family dispatch -----------------------------------------------------------
@@ -782,9 +812,9 @@ def test_i3_malformed_attempt_and_result_values_report_problems():
     a = first_attempt()
     assert L.check_live_attempt(R(a, counted_input_tokens="600"))
     assert not L.has_repairable_live_evidence(R(a, isolated=R(a.isolated, receipt={})))
-    assert L.check_live_result(R(repaired(), inference_calls="2"))
-    assert L.check_live_result(R(repaired(), started_at="bad-\ud800"))
-    assert L.check_live_result(with_attempts(repaired(), R(a, stages=tuple(
+    assert check_result(R(repaired(), inference_calls="2"))
+    assert check_result(R(repaired(), started_at="bad-\ud800"))
+    assert check_result(with_attempts(repaired(), R(a, stages=tuple(
         R(s, message="bad-\ud800") for s in a.stages)), repaired().attempts[1]))
 
 
@@ -812,7 +842,7 @@ def _initial_stop(stop, **attempt_changes):
 ], ids=["initial-over-limit", "initial-count-failed", "deadline-before-count", "deadline-after-count"])
 def test_i4_initial_preflight_stops_record_zero_inference(stop, changes):
     res = _initial_stop(stop, **changes)
-    assert L.check_live_result(res) == []
+    assert check_result(res) == []
     assert (res.inference_calls, res.repairs_invoked, res.final_verdict) == (0, 0, m.Verdict.UNKNOWN)
 
 
@@ -823,7 +853,7 @@ def test_i4_initial_preflight_stops_record_zero_inference(stop, changes):
     (L.LiveStopReason.PROVIDER_FAILURE, dict(token_count_calls=1, counted_input_tokens=None)),
 ])
 def test_i4_preflight_stop_must_match_the_count(stop, changes):
-    assert L.check_live_result(_initial_stop(stop, **changes))
+    assert check_result(_initial_stop(stop, **changes))
 
 
 def test_i4_repair_preflight_failure_and_accounting():
@@ -832,8 +862,8 @@ def test_i4_repair_preflight_failure_and_accounting():
                            stop_reason=L.LiveStopReason.TOKEN_COUNT_FAILED, final_verdict=m.Verdict.FAIL,
                            final_category="compile_error", final_candidate_id=res.attempts[0].candidate_id,
                            inference_calls=1, repairs_invoked=0, prepared_not_invoked=1)
-    assert L.check_live_result(failed) == []
-    assert any("repairs_invoked" in p for p in L.check_live_result(R(failed, repairs_invoked=-1)))
+    assert check_result(failed) == []
+    assert any("repairs_invoked" in p for p in check_result(R(failed, repairs_invoked=-1)))
     assert L.preflight_state(failed.attempts[1], LIMITS) is L.PreflightState.COUNT_FAILED
 
 
@@ -886,19 +916,19 @@ def test_i5_invalid_lineage_is_rejected(case):
                                     candidate_id="cand-third", parent_candidate_id=b1.candidate_id), b1),
                    candidate_sha256=a0.candidate_sha256)
         res = _stopped_at(res, (a0, b1, repeat), b1)
-    assert L.check_live_result(res), case
+    assert check_result(res), case
 
 
 def test_i5_immediate_repeat_and_longer_cycle_validate():
     res = repaired()
     a0, a1 = res.attempts
     immediate = R(_halted_repeat(a1, a0), candidate_sha256=a0.candidate_sha256)
-    assert L.check_live_result(_stopped_at(res, (a0, immediate), a0)) == []
+    assert check_result(_stopped_at(res, (a0, immediate), a0)) == []
     b1 = _second_compile_error()
     cycle = R(_halted_repeat(R(a1, attempt_index=2, request_id="req-third", response_id="rsp-third",
                                 candidate_id="cand-third", parent_candidate_id=b1.candidate_id), a0),
               candidate_sha256=a0.candidate_sha256)
-    assert L.check_live_result(_stopped_at(res, (a0, b1, cycle), b1)) == []
+    assert check_result(_stopped_at(res, (a0, b1, cycle), b1)) == []
 
 
 def test_examples_satisfy_the_corrected_contract():
@@ -919,7 +949,7 @@ def test_i4_repair_pre_invocation_deadline(stop, changes, valid):
                             final_verdict=m.Verdict.FAIL, final_category="compile_error",
                             final_candidate_id=res.attempts[0].candidate_id, inference_calls=1, repairs_invoked=0,
                             prepared_not_invoked=1, token_count_calls=1 + changes.get("token_count_calls", 1))
-    assert (L.check_live_result(stopped) == []) is valid
+    assert (check_result(stopped) == []) is valid
 
 
 # --- review R2 regressions (M3L1-R2-I1) ----------------------------------------------------------
@@ -974,3 +1004,86 @@ def test_r2_i1_canonical_process_outcomes_remain_recordable(kind):
         v = ex.isolated_pass()
     assert L.check_isolated_result(v, expected_checks=256) == []
     assert authority(v) == []
+
+
+# --- L7 slice C1b: custom task ids (custom_spec v1 §4.2) -------------------------------------------
+
+CUSTOM_ID = "custom-9c1fc4999e2bd1f6"
+ID_SHAPES = [CUSTOM_ID, "custom-0123456789abcdef", "custom-9C1FC4999E2BD1F6", "custom-9c1fc4999e2bd1f",
+             "custom-9c1fc4999e2bd1f60", CUSTOM_ID + "\n", "\n" + CUSTOM_ID, "custom-", "custom_9c1fc4999e2bd1f6",
+             "Custom-9c1fc4999e2bd1f6", "adder4", "", None, 7, b"custom-9c1fc4999e2bd1f6", ["custom-"]]
+
+
+def custom_config(**kw):
+    return R(L.LiveRunConfig(task_id=CUSTOM_ID, mode=L.LiveMode.GENERATE_ONLY, output_dir=Path("runs/x")), **kw)
+
+
+def test_a_custom_task_id_is_accepted_only_in_generate_only_mode():
+    assert L.check_live_config(custom_config()) == []
+    problems = L.check_live_config(custom_config(mode=L.LiveMode.VERIFY_ISOLATED, execution_profile_id="p1"))
+    assert any("only in generate_only" in p for p in problems)
+    assert any("takes no execution profile" in p for p in L.check_live_config(custom_config(execution_profile_id="p1")))
+
+
+@pytest.mark.parametrize("task_id", ID_SHAPES[2:])
+def test_malformed_or_unknown_task_ids_are_refused(task_id):
+    if task_id == "adder4":
+        assert L.check_live_config(custom_config(task_id=task_id)) == []
+        return
+    problems = L.check_live_config(custom_config(task_id=task_id))
+    assert any(p.startswith("task_id must be one of: adder4") for p in problems)
+
+
+def test_the_live_id_rule_agrees_with_custom_spec():
+    from verilog_copilot import custom_spec
+    for value in ID_SHAPES:
+        assert L.is_custom_live_task_id(value) == custom_spec.is_custom_task_id(value), value
+    assert L.CUSTOM_TASK_ID_RE.pattern == custom_spec._TASK_ID_RE.pattern
+
+
+# --- demo v1 V1-B: current new-run bound versus historical record bounds (contract demo_v1 §10) ----------
+
+
+@pytest.mark.parametrize("ceiling, current_ok, historical_ok", [
+    (10_000_000, True, True),        # a lower cap stays allowed
+    (20_000_000, True, True),
+    (20_000_001, False, True),
+    (25_000_000, False, True),       # LD-D4's original total: readable, never a new run
+    (25_000_001, False, False),
+])
+def test_the_development_ceiling_is_bounded_by_the_named_policy(ceiling, current_ok, historical_ok):
+    policy = R(L.CURRENT_SPEND_POLICY, development_ceiling_microusd=ceiling)
+    assert (L.check_spend_policy(policy, LIMITS) == []) is current_ok
+    assert (L.check_spend_policy(policy, LIMITS, bounds=L.CURRENT_SPEND_POLICY) == []) is current_ok
+    assert (L.check_spend_policy(policy, LIMITS, bounds=L.HISTORICAL_SPEND_BOUNDS) == []) is historical_ok
+    if not historical_ok:
+        assert "historical record bound (25000000 µUSD)" in L.check_spend_policy(
+            policy, LIMITS, bounds=L.HISTORICAL_SPEND_BOUNDS)[0]
+
+
+def test_session_and_reservation_bounds_are_the_same_in_both_policies():
+    for bounds in (L.CURRENT_SPEND_POLICY, L.HISTORICAL_SPEND_BOUNDS):
+        assert L.check_spend_policy(R(L.CURRENT_SPEND_POLICY, session_ceiling_microusd=5_000_001), LIMITS,
+                                    bounds=bounds)
+        assert L.check_spend_policy(R(L.CURRENT_SPEND_POLICY, trajectory_reservation_microusd=1_000_001), LIMITS,
+                                    bounds=bounds)
+
+
+def test_a_us25_result_is_refused_by_the_writer_default_and_read_with_historical_bounds():
+    """``LiveRun.write_result`` calls ``check_live_result`` with its default (current) bounds; the inspector
+    names the historical bounds."""
+    for name in ("generate_only", "execution_blocked", "repaired"):
+        old = ex.examples()[f"live_result.{name}.json"]
+        assert old.spend.development_ceiling_microusd == 25_000_000
+        assert L.check_live_result(old) == [
+            "spend.development_ceiling_microusd must be a positive integer no larger than the current new-run "
+            "bound (20000000 µUSD)"], name
+        assert L.check_live_result(old, spend_bounds=L.HISTORICAL_SPEND_BOUNDS) == [], name
+        current = R(old, spend=L.CURRENT_SPEND_POLICY)
+        assert L.check_live_result(current) == [], name
+
+
+def test_a_default_config_carries_the_current_policy():
+    config = L.load_live_config({"task_id": "adder4", "mode": "generate_only", "output_dir": "runs/x"})
+    assert config.spend == L.CURRENT_SPEND_POLICY
+    assert config.spend.development_ceiling_microusd == 20_000_000

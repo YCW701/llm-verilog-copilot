@@ -517,33 +517,18 @@ def _range(port: _m.PortSpec) -> str:
     return "scalar" if port.msb is None else f"[{port.msb}:{port.lsb}]"
 
 
-def validate_interface(candidate: bytes, task: _m.TaskSpec) -> _m.InterfaceCheck:
-    """Compare the candidate's declared module interface with the public task.
-
-    ``ok``: exactly one module named ``task.top_module`` whose ANSI header declares
-    exactly the task's ports (direction, range orientation, signedness). It says
-    nothing about behavior or synthesizability. ``mismatch``: a definite
-    difference, including no module declaration at all. ``unsupported``: a legal
-    form outside the adopted subset (parameters, non-ANSI or mixed ports,
-    non-constant ranges, other port types, multiple modules, ...).
-
-    Body contents are not parsed: body syntax errors stay for the compiler, and
-    constructs the M1 admission screen rejects (system tasks, directives other
-    than `timescale, force/defparam, ...) are left to that screen."""
-    expected_ports = tuple(task.ports)
-
-    def result(status, diagnostics, observed_top=None, observed_ports=None):
-        return _m.InterfaceCheck(status, task.top_module, expected_ports, observed_top, observed_ports,
-                                 _diagnostics(diagnostics))
-
+def _scan_modules(candidate: object) -> tuple[list[str] | None, list[dict], list[str]]:
+    """The module declarations of a candidate, shared by ``validate_interface`` and
+    ``observe_interface``. Returns ``(refusal, modules, notes)``: ``refusal`` is the
+    diagnostic list when the bytes cannot be read at all (then nothing was parsed)."""
     if not isinstance(candidate, bytes):
-        return result(_m.InterfaceStatus.UNSUPPORTED, ["candidate must be bytes"])
+        return ["candidate must be bytes"], [], []
     try:
         text = candidate.decode("utf-8")
     except UnicodeDecodeError:
-        return result(_m.InterfaceStatus.UNSUPPORTED, ["candidate is not valid UTF-8"])
+        return ["candidate is not valid UTF-8"], [], []
     if "\x00" in text:
-        return result(_m.InterfaceStatus.UNSUPPORTED, ["candidate contains NUL bytes"])
+        return ["candidate contains NUL bytes"], [], []
     notes: list[str] = []
     code, lexical = _blank_comments_and_strings(text, _line_lookup(text))
     notes.extend(lexical)
@@ -579,6 +564,37 @@ def validate_interface(candidate: bytes, task: _m.TaskSpec) -> _m.InterfaceCheck
             stray = True
         i += 1
 
+    return None, modules, notes
+
+
+def validate_interface(candidate: bytes, task: _m.TaskSpec) -> _m.InterfaceCheck:
+    """Compare the candidate's declared module interface with the public task.
+
+    ``ok``: exactly one module named ``task.top_module`` whose ANSI header declares
+    exactly the task's ports (direction, range orientation, signedness). It says
+    nothing about behavior or synthesizability. ``mismatch``: a definite
+    difference, including no module declaration at all. ``unsupported``: a legal
+    form outside the adopted subset (parameters, non-ANSI or mixed ports,
+    non-constant ranges, other port types, multiple modules, ...).
+
+    Body contents are not parsed: body syntax errors stay for the compiler, and
+    constructs the M1 admission screen rejects (system tasks, directives other
+    than `timescale, force/defparam, ...) are left to that screen."""
+    expected_ports = tuple(task.ports)
+
+    def result(status, diagnostics, observed_top=None, observed_ports=None):
+        return _m.InterfaceCheck(status, task.top_module, expected_ports, observed_top, observed_ports,
+                                 _diagnostics(diagnostics))
+
+    if _m.is_open_interface_task(task):
+        # demo_v1 §3.2: nothing to compare with; the model-selected reading is observe_interface's.
+        return result(_m.InterfaceStatus.UNSUPPORTED,
+                      ["the task declares no ports (a model-selected interface); it is read by observe_interface, "
+                       "not compared"])
+    refusal, modules, notes = _scan_modules(candidate)
+    if refusal is not None:
+        return result(_m.InterfaceStatus.UNSUPPORTED, refusal)
+
     if not modules:
         return result(_m.InterfaceStatus.MISMATCH, [f"required top module {task.top_module!r} is not declared"] + notes)
     if len(modules) > 1:
@@ -601,3 +617,109 @@ def validate_interface(candidate: bytes, task: _m.TaskSpec) -> _m.InterfaceCheck
     if [p.name for p in rec["ports"]] != [p.name for p in expected_ports]:
         notes.append("port order differs from the task (ports are connected by name)")
     return result(_m.InterfaceStatus.OK, notes, rec["name"], ports)
+
+
+# --- Model-selected interfaces (contract demo_v1 §5.2; slice V1-C1) -----------------------------
+# observe-1 reads the interface the model chose for a task that declares no ports. It
+# shares validate_interface's scan and accepts exactly what a user could have declared
+# in a custom specification (custom_spec v1 §2.3), so an ``ok`` reading could be written
+# down as a valid declared record. Any change to its results is a new checker version.
+OBSERVE_CHECKER_VERSION = "observe-1"
+OBSERVE_MAX_PORTS = 32            # = custom_spec.MAX_PORTS (pinned by test)
+OBSERVE_MAX_MSB = 63              # = custom_spec.MAX_MSB
+OBSERVE_MAX_NAME_CHARS = 64       # = custom_spec.MAX_IDENTIFIER_CHARS
+
+
+def format_port(port: _m.PortSpec) -> str:
+    """One port as a header declaration would read: ``output signed [7:0] y``."""
+    rng = "" if port.msb is None else f"[{port.msb}:{port.lsb}] "
+    return f"{port.direction.value} {'signed ' if port.signed else ''}{rng}{port.name}"
+
+
+def _outside_subset(top_module: str, ports: list[_m.PortSpec]) -> list[str]:
+    problems = []
+    if not ports:
+        problems.append("the module declares no ports")
+    if len(ports) > OBSERVE_MAX_PORTS:
+        problems.append(f"{len(ports)} ports (at most {OBSERVE_MAX_PORTS})")
+    for port in ports:
+        if port.direction is _m.PortDirection.INOUT:
+            problems.append(f"port {port.name!r} is inout")
+        if port.msb is not None and not (port.lsb == 0 and 1 <= port.msb <= OBSERVE_MAX_MSB):
+            problems.append(f"port {port.name!r} has range {_range(port)} (only [N:0] with N from 1 to "
+                            f"{OBSERVE_MAX_MSB})")
+        if len(port.name) > OBSERVE_MAX_NAME_CHARS:
+            problems.append(f"a port name is longer than {OBSERVE_MAX_NAME_CHARS} characters")
+        elif port.name in _m.VERILOG_2005_KEYWORDS:
+            problems.append(f"port {port.name!r} is a Verilog-2005 keyword")
+        elif port.name == top_module:
+            problems.append(f"port {port.name!r} has the module's name")
+    if ports and not any(p.direction is _m.PortDirection.OUTPUT for p in ports):
+        problems.append("the module declares no output")
+    return list(dict.fromkeys(problems))
+
+
+def observe_interface(candidate: bytes, top_module: str) -> _m.InterfaceCheck:
+    """Read the interface a model chose (checker ``observe-1``) for a task with no
+    declared ports. ``expected_ports`` is always ``()``.
+
+    ``ok``: exactly one module named ``top_module`` whose ANSI header declares 1-32
+    input/output ports, each scalar or ``[N:0]`` with 1 <= N <= 63, with simple,
+    non-keyword names (at most 64 characters) other than the module's, and at least
+    one output. Its diagnostic names every observed port in header order, so a stored
+    stage message records exactly what was read. ``mismatch``: no module, another
+    module name, or a port declared twice. ``unsupported``: anything outside that
+    form, including everything ``validate_interface`` calls unsupported.
+
+    An ``ok`` reading is a readable interface the model chose: never a user-approved
+    interface and never evidence of correct behavior."""
+
+    def result(status, diagnostics, observed_top=None, observed_ports=None):
+        return _m.InterfaceCheck(status, top_module, (), observed_top, observed_ports, _diagnostics(diagnostics))
+
+    refusal, modules, notes = _scan_modules(candidate)
+    if refusal is not None:
+        return result(_m.InterfaceStatus.UNSUPPORTED, refusal)
+    if not modules:
+        return result(_m.InterfaceStatus.MISMATCH, [f"required top module {top_module!r} is not declared"] + notes)
+    if len(modules) > 1:
+        names = ", ".join(repr(r["name"]) for r in modules[:5])
+        return result(_m.InterfaceStatus.UNSUPPORTED,
+                      [f"{len(modules)} module declarations ({names}); one module only"] + notes)
+    rec = modules[0]
+    if rec.get("escaped"):
+        return result(_m.InterfaceStatus.UNSUPPORTED, rec["unsupported"] + notes)
+    ports = tuple(rec["ports"]) if rec["ports"] is not None and not rec["unsupported"] else None
+    if rec["name"] != top_module:
+        return result(_m.InterfaceStatus.MISMATCH,
+                      [f"top module is {rec['name']!r}, expected {top_module!r}"] + rec["unsupported"] + notes,
+                      rec["name"], ports)
+    if rec["unsupported"]:
+        return result(_m.InterfaceStatus.UNSUPPORTED, rec["unsupported"] + notes, rec["name"], None)
+    counts = collections.Counter(p.name for p in ports)
+    repeated = [f"port {name!r} is declared more than once" for name in sorted(n for n, c in counts.items() if c > 1)]
+    if repeated:
+        return result(_m.InterfaceStatus.MISMATCH, repeated + notes, rec["name"], ports)
+    outside = _outside_subset(top_module, list(ports))
+    if outside:
+        return result(_m.InterfaceStatus.UNSUPPORTED,
+                      ["the model-selected interface is outside the supported port form: " + "; ".join(outside[:8])
+                       + (f"; and {len(outside) - 8} more" if len(outside) > 8 else "")] + notes,
+                      rec["name"], ports)
+    listed = ", ".join(format_port(p) for p in ports)
+    return result(_m.InterfaceStatus.OK,
+                  [f"model-selected interface ({OBSERVE_CHECKER_VERSION}): {len(ports)} "
+                   f"port{'s' if len(ports) != 1 else ''}: {listed}; not compared with any declaration"] + notes,
+                  rec["name"], ports)
+
+
+def read_interface(candidate: bytes, task: _m.TaskSpec) -> _m.InterfaceCheck:
+    """The interface reading a live task calls for (demo_v1 §5, slice V1-C2): a model-selected
+    task (``models.is_open_interface_task``) is read by ``observe_interface`` (``observe-1``);
+    every other task is compared by ``validate_interface``, exactly as before. The live
+    service and the live inspector both use this one dispatcher, so a stored reading is
+    re-derived by the same rule that produced it. The offline controllers keep calling
+    ``validate_interface`` directly: they only run registry tasks."""
+    if _m.is_open_interface_task(task):
+        return observe_interface(candidate, task.top_module)
+    return validate_interface(candidate, task)

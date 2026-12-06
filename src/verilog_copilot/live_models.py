@@ -18,8 +18,9 @@ Compatibility with the approved offline records (none of them change):
   attempt/result envelope and repairability rule (``is_live_repairable``).
 * Live model output is always ``model_generated``, including after repair and
   replay. Permission to execute it in isolation is a separate fact: an adopted
-  policy plus a qualified execution profile. Both registries are empty in L1
-  because Q05 is open, so no live candidate is executable or repairable yet.
+  policy plus a qualified execution profile. Both registries were empty in L1
+  (Q05 open); since the LD-D5 enablement they hold exactly policy "1" and the
+  single daemon-bound Mac profile, so only that host can execute or repair.
 
 Consistency is not authority. The ``check_*`` functions validate a record's
 internal consistency. A deserialized receipt or result grants nothing: the live
@@ -130,6 +131,15 @@ LIVE_EFFORT = "high"
 # name is part of the contract: no record has a field that could hold the value.
 CREDENTIAL_ENV_VAR = "ANTHROPIC_API_KEY"
 LIVE_SUPPORTED_TASKS = ("adder4",)
+# A user-described task (custom_spec v1 §4.2): generate_only only, never verified.
+# custom_spec.is_custom_task_id uses the same pattern; it cannot be imported
+# here, because custom_spec imports this module.
+CUSTOM_TASK_ID_RE = m.CUSTOM_TASK_ID_RE  # the one definition lives in models (demo_v1 §3.2)
+
+
+def is_custom_live_task_id(value: object) -> bool:
+    """``custom-`` plus exactly 16 lowercase hex digits (full match)."""
+    return m.is_custom_task_id(value)
 
 
 @dataclass(frozen=True)
@@ -340,16 +350,23 @@ class PricingSnapshot:
 
 @dataclass(frozen=True)
 class SpendPolicy:
-    """Proposed local spend controls (LD-P5). Pending Q02: these are not approved
-    spend, and a local ledger is not an account-wide billing cap."""
+    """Local spend controls: the defaults are the current new-run policy (LD-D7:
+    US$20 total, with LD-D4's US$5 per session and US$1 per run). A local ledger is
+    not an account-wide billing cap."""
 
-    development_ceiling_microusd: int = 25 * MICROUSD_PER_USD
+    development_ceiling_microusd: int = 20 * MICROUSD_PER_USD
     session_ceiling_microusd: int = 5 * MICROUSD_PER_USD
     trajectory_reservation_microusd: int = 1 * MICROUSD_PER_USD
     pricing: PricingSnapshot = field(default_factory=PricingSnapshot)
 
 
-PROPOSED_SPEND_POLICY = SpendPolicy()
+# The bound for every new run, configuration and reservation (LD-D7, contract demo_v1 §10).
+CURRENT_SPEND_POLICY = SpendPolicy()
+# Upper bounds for validating stored records only: results written under LD-D4's US$25
+# total stay readable. Never pass these to authorize a new run or reservation.
+HISTORICAL_SPEND_BOUNDS = SpendPolicy(development_ceiling_microusd=25 * MICROUSD_PER_USD)
+# The older exported name; an alias of the current policy.
+PROPOSED_SPEND_POLICY = CURRENT_SPEND_POLICY
 
 
 def _ceil_div(numerator: int, denominator: int) -> int:
@@ -388,15 +405,21 @@ def check_pricing(pricing: PricingSnapshot) -> list[str]:
     return problems
 
 
-def check_spend_policy(policy: SpendPolicy, limits: LiveLimits) -> list[str]:
+def check_spend_policy(policy: SpendPolicy, limits: LiveLimits, *,
+                       bounds: SpendPolicy = CURRENT_SPEND_POLICY) -> list[str]:
+    """Problems with ``policy``. Each amount is bounded by ``bounds``: the current
+    new-run policy unless a reader of stored records names
+    ``HISTORICAL_SPEND_BOUNDS`` explicitly."""
     if not isinstance(policy, SpendPolicy):
         return [f"expected SpendPolicy, got {type(policy).__name__}"]
     problems = check_pricing(policy.pricing)
     names = ("trajectory_reservation_microusd", "session_ceiling_microusd", "development_ceiling_microusd")
+    which = "historical record" if bounds == HISTORICAL_SPEND_BOUNDS else "current new-run"
     for name in names:
-        value = getattr(policy, name)
-        if not _is_int(value) or not 0 < value <= getattr(PROPOSED_SPEND_POLICY, name):
-            problems.append(f"spend.{name} must be a positive integer no larger than the proposed value")
+        value, bound = getattr(policy, name), getattr(bounds, name)
+        if not _is_int(value) or not 0 < value <= bound:
+            problems.append(f"spend.{name} must be a positive integer no larger than the {which} bound "
+                            f"({bound} µUSD)")
     if problems:
         return problems
     if not policy.trajectory_reservation_microusd <= policy.session_ceiling_microusd \
@@ -443,8 +466,12 @@ def check_live_config(config: LiveRunConfig) -> list[str]:
     if not isinstance(config, LiveRunConfig):
         return [f"expected LiveRunConfig, got {type(config).__name__}"]
     problems = []
-    if config.task_id not in LIVE_SUPPORTED_TASKS:
-        problems.append(f"task_id must be one of: {', '.join(LIVE_SUPPORTED_TASKS)}")
+    custom = is_custom_live_task_id(config.task_id)
+    if config.task_id not in LIVE_SUPPORTED_TASKS and not custom:
+        problems.append(f"task_id must be one of: {', '.join(LIVE_SUPPORTED_TASKS)}, or a custom task id "
+                        "(custom- plus 16 lowercase hex digits)")
+    if custom and config.mode is not LiveMode.GENERATE_ONLY:
+        problems.append("a custom task runs only in generate_only mode: no trusted checker exists for it")
     if not isinstance(config.mode, LiveMode):
         problems.append("mode must be a LiveMode")
     if not isinstance(config.output_dir, Path) or config.output_dir == Path():
@@ -663,11 +690,19 @@ def execution_profile_sha256(profile: ExecutionProfile) -> str:
     return m.sha256_bytes(m.canonical_json_bytes(profile))
 
 
-# Q05 is open: no policy is adopted and no profile is qualified. Entries are added
-# only after team adoption and independent review of actual-host qualification
-# evidence (L3), never by a run, a provider or stored JSON.
-ADOPTED_EXECUTION_POLICIES: frozenset[str] = frozenset()
-QUALIFIED_EXECUTION_PROFILES: frozenset[str] = frozenset()
+# Entries are added only after team adoption and independent review of actual-host
+# qualification evidence (L3), never by a run, a provider or stored JSON.
+# DECISIONS LD-D5 (adopted November 30, 2026): execution policy "1" and the single
+# daemon-bound Docker Desktop profile ``docker-desktop-icarus-v1`` on the
+# development Mac, qualified in reviews/M3L3_ISOLATION_REVIEW_R2.md. The digest
+# covers that daemon ID, engine/platform, worker image and Icarus versions, so any
+# other host, daemon, engine, image or setting is still refused (profile_unqualified),
+# and tools.isolation.launch checks the actual daemon and engine before each run.
+# M1's ``tools.simulation.verify`` gate is separate and unchanged.
+ADOPTED_EXECUTION_POLICIES: frozenset[str] = frozenset({"1"})
+QUALIFIED_EXECUTION_PROFILES: frozenset[str] = frozenset({
+    "f7a96dc7d0ec80761f85dbdb040782a1fde216361ef61592c49b8143536e0952",  # docker-desktop-icarus-v1 (LD-D5)
+})
 
 
 def execution_gate(profile: ExecutionProfile | None, *,
@@ -1513,7 +1548,9 @@ def _identity_problems(attempts: tuple[LiveAttempt, ...]) -> list[str]:
     return problems
 
 
-def check_live_result(result: LiveResult) -> list[str]:
+def check_live_result(result: LiveResult, *, spend_bounds: SpendPolicy = CURRENT_SPEND_POLICY) -> list[str]:
+    """Problems with ``result``. A writer keeps the current spend bounds; a reader
+    of stored results passes ``HISTORICAL_SPEND_BOUNDS``."""
     if not isinstance(result, LiveResult):
         return [f"expected LiveResult, got {type(result).__name__}"]
     problems = []
@@ -1526,7 +1563,7 @@ def check_live_result(result: LiveResult) -> list[str]:
     problems.extend(check_live_profile(result.profile))
     limit_problems = check_live_limits(result.limits)
     problems.extend(limit_problems)
-    problems.extend(check_spend_policy(result.spend, result.limits))
+    problems.extend(check_spend_policy(result.spend, result.limits, bounds=spend_bounds))
     if result.live_schema_version != LIVE_SCHEMA_VERSION:
         problems.append(f"live_schema_version must be {LIVE_SCHEMA_VERSION!r}")
     for name in _RESULT_COUNTS:
@@ -1631,6 +1668,10 @@ LIVE_ATTEMPT_FILES: dict[str, str] = {
     "candidate": "candidate.v",
     "feedback": "feedback.json",
     "isolated": "isolated_verification.json",
+    # L2b (proposal LD-P17): the adapter's sanitized per-operation call records
+    # (token count and inference: outcome, failure kind, HTTP status, byte counts,
+    # duration). Untagged; the live manifest's family governs it.
+    "calls": "provider_calls.json",
 }
 # Imported worker logs live in their own directory, distinct from the offline
 # repair layout's ``verification/`` (an M1 record), so no reader can mistake one
@@ -1701,9 +1742,12 @@ __all__ = [
     "ExecutionProfile", "ExecutionReceipt", "IMPORTABLE_OUTPUTS", "ISOLATED_SCHEMA_VERSION", "ISOLATION_MOUNTS",
     "IsolatedVerificationResult", "IsolationBlockedReason", "LIVE_ATTEMPT_FILES", "LIVE_EFFORT",
     "LIVE_ISOLATED_DIR", "LIVE_LAYOUT_VERSION", "LIVE_MODEL", "LIVE_PROVIDER", "LIVE_REPAIRABLE_CATEGORIES",
-    "LIVE_RUN_FILES", "LIVE_SCHEMA_VERSION", "LIVE_SETTING_NAMES", "LIVE_SUPPORTED_TASKS", "LiveAttempt",
+    "CUSTOM_TASK_ID_RE", "is_custom_live_task_id", "LIVE_RUN_FILES", "LIVE_SCHEMA_VERSION", "LIVE_SETTING_NAMES",
+    "LIVE_SUPPORTED_TASKS",
+    "LiveAttempt",
     "LiveConfigError", "LiveLimits", "LiveMode", "LiveModelProfile", "LiveResult", "LiveRunConfig",
     "LiveStopReason", "NOT_INVOKED_STOPS", "PROFILE_TARGETS", "PreflightState", "STAGE_TOOLS", "PROPOSED_LIVE_LIMITS", "PROPOSED_SPEND_POLICY",
+    "CURRENT_SPEND_POLICY", "HISTORICAL_SPEND_BOUNDS",
     "PricingSnapshot", "QUALIFIED_EXECUTION_PROFILES", "RECORD_FAMILY_TAGS", "RecordFamily", "RecordFamilyError",
     "SECRET_TEXT_PATTERNS", "SELECTED_PROFILE", "SpendPolicy", "check_execution_profile",
     "check_execution_receipt", "check_isolated_result", "check_live_attempt", "check_live_config",

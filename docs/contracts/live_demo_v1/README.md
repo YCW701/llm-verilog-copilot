@@ -2,13 +2,15 @@
 
 These JSON files illustrate the live-demo L1 records defined in [`src/verilog_copilot/live_models.py`](../../../src/verilog_copilot/live_models.py). The plan is [M3_LIVE_DEMO_PLAN](../../milestones/M3_LIVE_DEMO_PLAN.md), and the proposals are in [DECISIONS §10](../../DECISIONS.md#10-live-software-demo-extension-proposed-november-23-2026).
 
-**Status: proposed L1 contract, November 23, 2026, revised after [review R1](../../reviews/M3L1_CONTRACTS_REVIEW_R1.md) (CHANGES REQUIRED) and awaiting re-review.** The corrections are described in the [R2 handoff](../../reviews/M3L1_CONTRACTS_HANDOFF_R2.md). It has not been adopted. Q02 (credentials, quota, data use and spend) and Q05 (isolation) are still open.
+**Current status (December 1, 2026):** the policy and profile registries enable exactly the LD-D5 single-Mac profile (reviewed in [M3L3_REGISTRY_REVIEW_R1](../../reviews/M3L3_REGISTRY_REVIEW_R1.md)), and the L4a writer implements the per-attempt layout below ([handoff](../../reviews/M3L4A_SERVICE_HANDOFF_R1.md), pending review). Q02 readiness is still open. The paragraph below is the historical L1 status.
+
+**Historical L1 status: proposed L1 contract, November 23, 2026, revised after [review R1](../../reviews/M3L1_CONTRACTS_REVIEW_R1.md) (CHANGES REQUIRED) and awaiting re-review.** The corrections are described in the [R2 handoff](../../reviews/M3L1_CONTRACTS_HANDOFF_R2.md). It has not been adopted. Q02 (credentials, quota, data use and spend) and Q05 (isolation) are still open.
 
 **These are not run outputs.** No API call, isolated worker or execution of model-generated RTL produced them. [`tests/unit/live_examples.py`](../../../tests/unit/live_examples.py) builds them with fixed IDs, timestamps and hashes:
 
 - **Model text:** the response text is written by hand.
 - **Usage:** `usage` is null everywhere. It is never invented.
-- **Isolation records:** the execution profile, image digest, receipts and "pass" are placeholders. A passing isolated example is **not evidence that any isolation works**. No profile is qualified, since `QUALIFIED_EXECUTION_PROFILES` is empty.
+- **Isolation records:** the execution profile, image digest, receipts and "pass" are placeholders. A passing isolated example is **not evidence that any isolation works**. The example profile is a placeholder and is not qualified; the only qualified profile is the LD-D5 Mac profile, which no example uses.
 - **Spend:** the figures are the proposed LD-P5 values, not approved spend.
 
 `tests/unit/test_live_models.py` regenerates every file in memory, requires byte equality, and runs each record through its validator. After a deliberate, reviewed contract change, regenerate with:
@@ -62,7 +64,7 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tests/unit/live_examples.py --write
 
   The byte and evidence limits keep their offline values. Each value may be lowered, never raised.
 - **Spend.** Values are integer micro-USD. At the dated $4 / $20 per Mtok rates the worst case is exactly **688,128 µUSD** (about US$0.69), which the proposed US$1 trajectory reservation covers. The estimate from reported usage is recorded separately and is null when usage is unavailable.
-- **Execution gate.** `execution_gate` returns a blocked reason unless the policy version is adopted *and* the profile's digest is qualified. Both registries are empty in L1, so the result is always `no_adopted_policy`.
+- **Execution gate.** `execution_gate` returns a blocked reason unless the policy version is adopted *and* the profile's digest is qualified. Both registries were empty in L1, so the result was always `no_adopted_policy`. Since the LD-D5 registry enablement (November 30, 2026; [handoff](../../reviews/M3L3_REGISTRY_HANDOFF_R1.md), approved with non-blocking issues in [review R1](../../reviews/M3L3_REGISTRY_REVIEW_R1.md)) they hold exactly policy `"1"` and the daemon-bound single-Mac profile `f7a96dc7…`; every other profile, including these examples' placeholder profile, is `profile_unqualified`. The examples above are unchanged and still show the L1 state.
   - A blocked result has no process, no receipt and no host fallback.
   - The M1 verifier's model-generated refusal is unchanged.
 - **Isolated evidence.**
@@ -93,19 +95,21 @@ PYTHONDONTWRITEBYTECODE=1 .venv/bin/python tests/unit/live_examples.py --write
   - A repeat that names a candidate with different bytes is rejected, as are a repeat of itself and completed verification of repeated bytes.
   - Extraction failures without bytes stay valid.
 
-## Compatibility plan for L4 (not implemented in L1)
+## Compatibility plan for L4 (L4a writer implemented; reader pending)
 
-The live writer and reader are L4 work, under their own claims and review. The L1 contract fixes these points:
+The L1 contract fixed these points. **L4a** (December 1, 2026; [handoff](../../reviews/M3L4A_SERVICE_HANDOFF_R1.md), pending review) implements the writer for both modes; the live reader and the legacy-reader refusal tests are **L4b**, under their own claim:
 
 1. **Layout.** It mirrors the offline shape: `tasks/<task>/samples/<sample>/attempts/NNN/`.
-   - **Each attempt directory holds:** `request.json` (M2 or M3 request), `response.json`, `candidate.json` (`RepairCandidate`), `candidate.v`, `feedback.json` and `isolated_verification.json`.
+   - **Each attempt directory holds:** `request.json` (M2 or M3 request), `response.json`, `candidate.json` (`RepairCandidate`), `candidate.v`, `feedback.json`, `isolated_verification.json` and, added in L2b (proposal LD-P17), `provider_calls.json`: the adapter's sanitized call records for that attempt's token count and inference. L2b writes the generate-only subset of this layout (`live_storage.py`); the full writer and the live reader remain L4 work.
    - **Imported worker logs** go under `isolated/`, never `verification/`. That directory holds M1 records in offline runs.
+   - **As implemented in L4a** (`live_storage.py`): `feedback.json` exists only for repair attempts (index 1 and later), next to an M3 `RepairRequest`. `isolated_verification.json` and `isolated/<log>` exist only in `verify_isolated` runs, for attempts that reached verification; `isolated/` holds exactly the logs the host receipt lists, each checked against the receipt's hash, inside the attempt directory (`attempts/NNN/isolated/compile.stderr.log`, ...). A result the host could not bind to its own launch context is stored as the host's `unknown` / `infrastructure_error` record, with no receipt and no logs.
    - **Run files:** `manifest.json`, `public_task.json` and `result.json`.
 2. **Manifest.**
    - Tagged `live_schema_version: "1"`. It embeds the `LiveRunConfig` snapshot, which contains no credential and no execution-profile body.
    - It records the Git state before any run file is written.
    - It also records the pricing date and the spend reservation.
 3. **Readers dispatch by family.** The existing `inspect_run`/`inspect_repair_run` must refuse a live run, not reinterpret it, because its manifest family is live. A live inspector refuses offline runs the same way. A regression test should show both refusals when L4 adds the reader.
+   - **As implemented in L4b** (`live_inspection.inspect_live_run`, [handoff](../../reviews/M3L4B_INSPECT_CLI_HANDOFF_R1.md), pending review): the live reader checks the manifest's family first and refuses an offline, untagged or ambiguous manifest before reading anything else. The offline readers are unchanged: they refuse a live run because its `result.json` is not their result family (`inspect_run`: not a generation-schema-1 result; `inspect_repair_run`: does not load as a `RepairResult`), before interpreting any record. `tests/unit/test_live_inspection.py` shows all three refusals. A complete live inspection is consistency only and grants no execution authority. After [review R1](../../reviews/M3L4B_INSPECT_CLI_REVIEW_R1.md) ([correction handoff](../../reviews/M3L4B_INSPECT_CLI_HANDOFF_R2.md), pending re-review) it also re-derives each candidate from its stored response with the pure extraction, interface and admission helpers, binds every request's task to `public_task.json`, checks the manifest's exact keys, types and layout version, rebuilds the recorded execution profile and requires its digest (stored consistency, without consulting the registries or today's runtime), and loads each call record as the adapter's exact `LiveCallRecord` with its operation, SDK-call count, outcome, preflight count and usage tied to the attempt. After [review R2](../../reviews/M3L4B_INSPECT_CLI_REVIEW_R2.md) ([correction handoff](../../reviews/M3L4B_INSPECT_CLI_HANDOFF_R3.md), pending re-review) it opens candidate bytes only at the attempt's own contained `candidate.v` layout path, checked before any read, and binds the inference record's outcome to the stored response: `ok` for a successful response, the failure kind's error code for an error response, with the service's `internal_error` normalization accepted.
 4. **Old evidence keeps its meaning.**
    - M1 schema 3, M2 generation 1 and M3 repair 1 records are never rewritten or upgraded.
    - Replayed live output stays `model_generated` and needs a fresh isolated verification before any new execution claim.

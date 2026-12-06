@@ -8,14 +8,14 @@
 | Faculty advisor | Professor Hang Liu |
 | Repository | [YCW701/llm-verilog-copilot](https://github.com/YCW701/llm-verilog-copilot) |
 | Published M1 baseline | [`m1-baseline`](https://github.com/YCW701/llm-verilog-copilot/tree/m1-baseline), commit [`e2e1066`](https://github.com/YCW701/llm-verilog-copilot/commit/e2e1066cebad8c12516818f813c08a71897f5d8e) |
-| Current application | **M1–M3 software slices:** Icarus fixture verification, offline one-shot mock/replay generation, and offline bounded repair scripted by reviewed fixtures |
+| Current application | **M1–M3 software slices:** Icarus fixture verification, offline one-shot mock/replay generation, offline bounded repair scripted by reviewed fixtures, the live Claude path (`live-verify`, isolated Docker Icarus worker) and a local demo webpage. **Verified adder example, December 4, 2026:** `claude-opus-5-5` generated `adder4` once and it passed the trusted checker (256/256) in the isolated worker, with no repair ([review](docs/reviews/M3L6_LIVE_RUN_REVIEW_R2.md)). No real repair, benchmark result or FPGA run yet. |
 | Current engineering milestone | **M3:** bounded automated RTL repair and a required fall FPGA demonstration |
 
 ## Project overview
 
 This capstone investigates whether simulation feedback can improve the reliability of LLM-generated Verilog. The intended system converts natural-language hardware specifications into RTL, compiles and simulates each candidate, and uses compiler errors and testbench feedback for bounded repair. Planned evaluation compares one-shot generation with simulation-guided repair on VerilogEval or RTLLM, including pass@1, pass@k, and post-synthesis area/timing. A **physical FPGA demonstration is required in fall M3**, following the user's report of the professor's requirement. M7 retains the final hardware demonstration. Board/tool access and the exact event dates remain unconfirmed.
 
-The selected scope is Idea 3, “An LLM copilot for Verilog design,” in Professor Hang Liu's *Four LLM Capstone Projects* presentation, Slide 5, as supplied by the team. For a registered public hardware task, the current application verifies supplied team-authored RTL, saves one-shot candidates from reviewed mock responses or local replay, and runs bounded repair trajectories whose responses come from reviewed fixture sequences, with real Icarus feedback. Live contracts and the Anthropic Messages API adapter are implemented and independently reviewed. Live CLI/service integration and repair of real model output remain planned; no live API result is claimed.
+The selected scope is Idea 3, “An LLM copilot for Verilog design,” in Professor Hang Liu's *Four LLM Capstone Projects* presentation, Slide 5, as supplied by the team. For a registered public hardware task, the current application verifies supplied team-authored RTL, saves one-shot candidates from reviewed mock responses or local replay, and runs bounded repair trajectories whose responses come from reviewed fixture sequences, with real Icarus feedback. The live path is implemented and independently reviewed in its tested offline scope: contracts, the Anthropic Messages API adapter, an isolated Docker Icarus worker, a live repair service, the `live-verify` command and a local demo webpage. Its automated tests use fake providers, mocked HTTP and reviewed fixture texts. **One real live run** was made on December 4, 2026: a single `claude-opus-5-5` one-shot generation for `adder4` that passed the trusted checker (256/256) in the isolated worker, with no repair ([live-run review R2](docs/reviews/M3L6_LIVE_RUN_REVIEW_R2.md)). That is one sample of one task: no real repair, benchmark result or FPGA run is claimed. On December 6, a user-initiated Describe run also recorded one successful live custom generation ([stored evidence](docs/demo/LIVE_CUSTOM_RUN_2026-12-06.md)); it was not compiled or simulated and is not a functional pass.
 
 ## System architecture
 
@@ -43,11 +43,11 @@ The diagram shows the successful path; failed prerequisites stop subsequent stag
 - `tools/process.py`, `tools/icarus.py`, and `tools/simulation.py` handle bounded execution, Icarus commands, verification orchestration, and classification.
 - `benchmarks/local_fixtures.py` registers the synthetic `adder4` task and trusted checker; it is not a VerilogEval/RTLLM adapter.
 
-The offline extension now connects public task → provider-neutral generation (reviewed mock or replay) → candidate metadata → verification → bounded repair with sanitized feedback. The Anthropic Messages API adapter is implemented and reviewed for offline SDK/transport tests; the live service and CLI path remain planned. Provider SDKs stay in provider adapters, subprocesses in the runner, and benchmark rules in benchmark adapters. See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for contracts and future components and [M3_PLAN.md](docs/milestones/M3_PLAN.md) for current M3 work.
+The offline extension now connects public task → provider-neutral generation (reviewed mock or replay) → candidate metadata → verification → bounded repair with sanitized feedback. The live path (adapter, isolated worker, live service, `live-verify` and the [demo webpage](demo/README.md)) is implemented and reviewed with fake providers and mocked HTTP. One real model output has been processed: a one-shot `adder4` candidate that passed in the isolated worker on December 4, 2026 ([review](docs/reviews/M3L6_LIVE_RUN_REVIEW_R2.md)). Provider SDKs stay in provider adapters, subprocesses in the runner, and benchmark rules in benchmark adapters. See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for contracts and future components and [M3_PLAN.md](docs/milestones/M3_PLAN.md) for current M3 work.
 
 ### Execution restrictions and limitations
 
-M1 supports reviewed, team-authored fixtures. The public verifier requires an explicit origin and blocks `MODEL_GENERATED` input until an isolation policy is adopted and validated. The CLI declares its input team-authored; it does not prove authorship.
+M1 supports reviewed, team-authored fixtures. The public `verify` command requires an explicit origin and always blocks `MODEL_GENERATED` input; it declares its input team-authored but does not prove authorship. Model-generated RTL runs **only** through `live-verify`, in the isolated Docker worker (no network, read-only root, dropped capabilities, resource limits). It runs only under the adopted single-Mac profile ([DECISIONS LD-D5](docs/DECISIONS.md#ld-d5--single-mac-q05-icarus-execution-policy-adopted-november-30-2026)); every other host is refused, and there is no host fallback.
 
 The lexical admission screen deliberately rejects some legal RTL and is neither a complete parser nor a security sandbox. Timeouts, working directories and POSIX process-group cleanup do not provide complete filesystem, network or resource isolation. Descendants escaping the group and SIGKILL to the harness are outside the cleanup guarantee. Candidate and checker share a simulator; the nonce protocol alone does not authenticate a result's source.
 
@@ -63,12 +63,14 @@ The remaining non-blocking M1 follow-up concerns same-basename wrapper tools col
 | Integrity, collision refusal, process/capture handling | **Implemented and tested within documented POSIX scope**; not arbitrary generated-code isolation. |
 | Mock/replay providers, one-shot generation, candidate lineage | **Implemented and tested for offline M2.** The `generate` command saves the request, raw response, extracted RTL and candidate metadata. Reviewed mock fixtures can run through Icarus. Single-hop replay can save a candidate for inspection. [M2 technical review](docs/reviews/M2_REVIEW_R1.md). |
 | Offline simulation-guided repair | **Implemented and tested for the offline M3 software slices.** The `repair` command runs one bounded trajectory: real Icarus diagnostics become sanitized feedback, and the next response comes from a reviewed fixture sequence. These are canned responses, not model repairs. [Offline M3 acceptance review](docs/reviews/M3_REVIEW_R2.md). Software criteria AC1–AC12 are approved; full M3 still requires physical FPGA evidence AC13–AC14. |
-| Runtime model integration | **Adapter/contracts implemented and tested offline.** The optional Anthropic adapter supports generation, repair requests and input-token counting; [L1 contracts](docs/reviews/M3L1_CONTRACTS_REVIEW_R3.md) and [L2a adapter](docs/reviews/M3L2A_ADAPTER_REVIEW_R3.md) are reviewed. Live service/CLI integration is planned; no live API calls or model results are claimed. Model-generated RTL execution stays blocked pending Q05. |
+| Runtime model integration | **Implemented and reviewed; one real live run (December 4, 2026).** The optional Anthropic adapter, the live repair service and the `live-verify` command run one bounded trajectory (at most 3 calls, 2 repairs, US$1 reserved in a local spend ledger). Reviews: [L1](docs/reviews/M3L1_CONTRACTS_REVIEW_R3.md), [L2a](docs/reviews/M3L2A_ADAPTER_REVIEW_R3.md), [L2b](docs/reviews/M3L2B_GENERATE_REVIEW_R3.md), [L4](docs/reviews/M3L4B_INSPECT_CLI_REVIEW_R3.md). Automated evidence is fake-provider and mocked-HTTP. Real evidence: one one-shot `claude-opus-5-5` generation for `adder4`, verified 256/256 in the isolated worker, about US$0.003, no repair ([live-run review R2](docs/reviews/M3L6_LIVE_RUN_REVIEW_R2.md); LD-AC11 met for that requirement). A real repair, benchmark results and FPGA evidence are still pending. |
+| Isolated execution of model-generated RTL | **Implemented and reviewed for one machine.** A pinned Docker Icarus worker; the gate opens only for the adopted single-Mac profile (LD-D5). Exercised with reviewed fixture texts labelled `model_generated`, not real model output. [L3 review](docs/reviews/M3L3_ISOLATION_REVIEW_R2.md), [registry review](docs/reviews/M3L3_REGISTRY_REVIEW_R1.md). |
+| Local demo webpage | **Implemented and reviewed (L5–L7, demo v1 V1-A–V1-D2).** Loopback-only, with three tabs:<ul><li>Describe (default): a Name and a Description, with optional Advanced options; one generation request, never compiled, simulated or verified, so a usable result is "Generated — not verified". The verified `adder4` example (isolated worker) sits inside it;</li><li>Mock;</li><li>History, listed by name.</li></ul>Each job has its own page and each result its own page with Back to Describe. Verdicts come only from inspected evidence. A local US$20 project budget applies to new paid runs. Automated Describe tests use fake providers; one later user-initiated live Describe run records successful generation, still unverified ([December 6 evidence note](docs/demo/LIVE_CUSTOM_RUN_2026-12-06.md)). Reviews: [L5 review R3](docs/reviews/M3L5_DEMO_REVIEW_R3.md), [C2b review R4](docs/reviews/M3L7_C2B_DISPLAY_REVIEW_R4.md), [V1-D2 review R2](docs/reviews/M3_DEMO_V1D2_PAGES_REVIEW_R2.md); [V1-E review](docs/reviews/M3_DEMO_V1E_ACCEPTANCE_REVIEW_R1.md) approves the correction, automated evidence and documentation; person-operated rehearsal remains open. See also [demo/README.md](demo/README.md) and the [runbook](docs/demo/LIVE_DEMO.md). |
 | VerilogEval/RTLLM, pass@1/pass@k, repair comparisons | **Planned**; no benchmark campaign or model scores. |
 | Synthesis-based area/timing | **Planned**; no synthesis/STA flow or measurements. |
 | Verilator / FPGA | Verilator is a **planned alternative backend**. A physical FPGA demonstration is **required and planned for fall M3**, with a final demonstration in M7. Board/tool selection remains open. |
 
-M1 is technically approved **with non-blocking issues** for its restricted fixture scope; M1-D1–D6 were adopted November 15, 2026. M2 offline mock/replay generation is **APPROVED WITH NON-BLOCKING ISSUES** in the [M2 acceptance review](docs/reviews/M2_REVIEW_R1.md), November 22, 2026, followed by the [pre-M3 correction review](docs/reviews/M2_REVIEW_R2.md). The user adopted M2-P1–P5, including mock/replay offline adapters and ANSI-only initial interfaces. Offline M3 software acceptance (AC1–AC12) is **APPROVED WITH NON-BLOCKING ISSUES** in the [M3 R2 review](docs/reviews/M3_REVIEW_R2.md). The [L1 live contracts](docs/reviews/M3L1_CONTRACTS_REVIEW_R3.md) and [L2a adapter](docs/reviews/M3L2A_ADAPTER_REVIEW_R3.md) are also independently reviewed within their offline test scope. Full M3 still requires physical FPGA evidence (AC13–AC14); board and tool access remain unresolved (Q11). Live-model access, generated-code isolation and benchmark qualification remain open; no faculty checkpoint completion is claimed.
+M1 is technically approved **with non-blocking issues** for its restricted fixture scope; M1-D1–D6 were adopted November 15, 2026. M2 offline mock/replay generation is **APPROVED WITH NON-BLOCKING ISSUES** in the [M2 acceptance review](docs/reviews/M2_REVIEW_R1.md), November 22, 2026, followed by the [pre-M3 correction review](docs/reviews/M2_REVIEW_R2.md). The user adopted M2-P1–P5, including mock/replay offline adapters and ANSI-only initial interfaces. Offline M3 software acceptance (AC1–AC12) is **APPROVED WITH NON-BLOCKING ISSUES** in the [M3 R2 review](docs/reviews/M3_REVIEW_R2.md). The [L1 live contracts](docs/reviews/M3L1_CONTRACTS_REVIEW_R3.md) and [L2a adapter](docs/reviews/M3L2A_ADAPTER_REVIEW_R3.md) are also independently reviewed within their offline test scope. Full M3 still requires physical FPGA evidence (AC13–AC14); board and tool access remain unresolved (Q11). The live software path (L1–L5) is also independently approved within its tested offline scope; generated-code isolation is adopted for one Mac only (LD-D5). A real live-model run, other hosts and benchmark qualification remain open; no faculty checkpoint completion is claimed.
 
 The M2-B correction review verified the fixture I/O fix. The approved public task, registry, prompt, mock, extraction and storage components now feed the M2-E controller. [M2-B correction review](docs/reviews/M2B_MOCK_REVIEW_R2.md).
 
@@ -87,8 +89,11 @@ llm-verilog-copilot/
 │   ├── benchmarks/                    # public task, review registry, private verifier fixtures
 │   ├── repair_controller.py / repair_models.py / repair_prompts.py / repair_storage.py
 │   ├── feedback.py / live_models.py
+│   ├── live_service.py / live_storage.py / live_ledger.py / live_feedback.py / live_inspection.py
 │   ├── providers/                     # mock, replay, scripted repair, optional Anthropic adapter
-│   └── tools/{process,icarus,simulation}.py
+│   └── tools/{process,icarus,simulation,isolation,isolated_simulation}.py
+├── demo/                              # local demo webpage (stdlib server, static CSS/JS)
+├── sandbox/                           # isolated Icarus worker image (Dockerfile, worker.py)
 ├── tests/
 │   ├── conftest.py
 │   ├── unit/ / integration/
@@ -99,6 +104,7 @@ llm-verilog-copilot/
     ├── PROJECT_SPEC.md / ARCHITECTURE.md
     ├── ROADMAP.md / TEAM_ROLES.md / DECISIONS.md
     ├── contracts/                     # versioned generation/live contract examples
+    ├── demo/                          # live demo runbook
     ├── milestones/                    # M2, M3 and live-demo plans
     └── reviews/                        # immutable reviews and handoffs
 ```
@@ -107,7 +113,7 @@ The tree groups related filenames for readability. Generated `runs/` evidence is
 
 ## Installation and dependencies
 
-The offline verification/generation/repair paths use the Python standard library with **no third-party runtime dependencies**. The optional `live` extra pins `anthropic==2.13.0` and `httpx2==2.16.2` for the reviewed adapter; offline commands do not require it. Installing this extra does not add a live CLI or qualify generated-RTL execution. Package metadata requires Python **3.10+**, setuptools **64+** for building, and pytest **8+** through the development extra. Real verification requires both Icarus executables, `iverilog` and `vvp`.
+The offline verification/generation/repair paths use the Python standard library with **no third-party runtime dependencies**. The optional `live` extra pins `anthropic==2.13.0` and `httpx2==2.16.2` for the reviewed adapter; offline commands and the demo webpage's offline modes do not require it. The live commands (`live-generate`, `live-verify`) also need `ANTHROPIC_API_KEY` in the environment and are paid. `live-verify` additionally needs Docker Desktop and the worker image on the qualified Mac; installing the extra qualifies no other machine. Package metadata requires Python **3.10+**, setuptools **64+** for building, and pytest **8+** through the development extra. Real verification requires both Icarus executables, `iverilog` and `vvp`.
 
 The exercised baseline environment is **macOS, Python 3.14.6, pytest 9.2.0, and Icarus 13.0 stable**. Other platforms and declared Python versions have not been qualified by the recorded tests. The following commands use a POSIX shell.
 
@@ -252,11 +258,21 @@ Rerunning these commands unchanged in this checkout exits 2, because the outputs
 
 **Labeled evidence.** Exhaustion under the default two-repair limit is covered by a labeled controller test double, not by the CLI; the user chose this, and no third registry fixture was added. Provenance denial is tested at controller level only, because reviewed fixtures cannot produce it through the CLI.
 
-**Not a model baseline.** These runs demonstrate the offline repair pipeline with reviewed canned responses. They are not model repair results. Model-generated RTL is still never executed.
+**Not a model baseline.** These runs demonstrate the offline repair pipeline with reviewed canned responses. They are not model repair results. Model-generated RTL never runs on the host; it runs only through `live-verify` in the isolated worker.
+
+## Run the local demo webpage
+
+```bash
+.venv/bin/python -m demo.app
+```
+
+Open <http://127.0.0.1:8765/>. The page has three tabs: **Describe**, **Mock** and **History**. Mock and History need no key and cost nothing. Paid runs (Describe, and the verified adder example inside it) are offered only when the server is started with `--live-session` and the key is set in its environment; each run also needs its confirmation box. See [demo/README.md](demo/README.md) for the webpage and [docs/demo/LIVE_DEMO.md](docs/demo/LIVE_DEMO.md) for the rehearsal runbook, including a no-spend check of the verified example's live path.
 
 ## Testing and verification
 
-**Latest independently executed suite** (November 23, 2026): **1818 passed** with Icarus and **1727 passed, 91 skipped** without it; all skips identify missing Icarus tools. The adapter file separately passed 137 tests; with its optional SDK hidden, 29 passed and 108 skipped. Fifteen additional reviewer probes passed. These results include offline M1–M3, live contracts and SDK/fake-transport tests; they are not live-model or benchmark results. [L2a R3 review](docs/reviews/M3L2A_ADAPTER_REVIEW_R3.md).
+**Latest independent full-suite result** (December 6, 2026, with host Icarus, Docker Desktop and the existing worker image available): **3191 passed, zero failures/errors/skips** in 506.43 seconds. The publication validation is recorded in [ROADMAP](docs/ROADMAP.md). These tests include offline M1–M3, provider contracts and mocked HTTP, existing isolated-worker fixtures, live service/storage/inspection and the demo. They are not live-model or benchmark results. The latest no-host-Icarus matrix is Claude Code's **3094 passed / 97 skipped** on December 5 ([V1-E handoff](docs/reviews/M3_DEMO_V1E_ACCEPTANCE_HANDOFF_R1.md)); its JUnit was inspected, but that matrix was not independently rerun for publication. All 97 skips name missing host Icarus tools; Docker remained available. The historical no-Docker skip count (33 on December 2) has not been re-measured.
+
+The previous summary (November 23, 2026: 1818 passed with Icarus, 1727 passed and 91 skipped without it) is kept in the [L2a R3 review](docs/reviews/M3L2A_ADAPTER_REVIEW_R3.md).
 
 Offline M3 criteria AC1–AC12 are independently approved in the [M3 R2 review](docs/reviews/M3_REVIEW_R2.md). The physical FPGA criteria AC13–AC14 remain outstanding. The following counts are dated historical results.
 

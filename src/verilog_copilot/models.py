@@ -226,6 +226,46 @@ _VERILOG_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _ID_PREFIXES = frozenset({"run", "smp", "trj", "req", "rsp", "cand"})
 
+# IEEE 1364-2005 keywords (Annex B), transcribed once; includes the 2001 and 2005
+# additions such as signed, unsigned, uwire and the configuration keywords. Verilog
+# is case-sensitive, so only these exact spellings are reserved. Shared by
+# ``custom_spec`` (which re-exports it under the same name) and ``rtl``'s
+# model-selected interface observer (contract demo_v1 §5.2).
+VERILOG_2005_KEYWORDS = frozenset("""
+always and assign automatic begin buf bufif0 bufif1 case casex casez cell cmos config deassign default
+defparam design disable edge else end endcase endconfig endfunction endgenerate endmodule endprimitive
+endspecify endtable endtask event for force forever fork function generate genvar highz0 highz1 if ifnone
+incdir include initial inout input instance integer join large liblist library localparam macromodule
+medium module nand negedge nmos nor noshowcancelled not notif0 notif1 or output parameter pmos posedge
+primitive pull0 pull1 pulldown pullup pulsestyle_ondetect pulsestyle_onevent rcmos real realtime reg
+release repeat rnmos rpmos rtran rtranif0 rtranif1 scalared showcancelled signed small specify specparam
+strong0 strong1 supply0 supply1 table task time tran tranif0 tranif1 tri tri0 tri1 triand trior trireg
+unsigned use uwire vectored wait wand weak0 weak1 while wire wor xnor xor
+""".split())
+
+# User-described circuits (custom_spec v1 §2.4, demo_v1 §3.2): ``custom-`` plus
+# exactly 16 lowercase hex digits. The one definition; ``live_models`` and
+# ``custom_spec`` use it under their existing names.
+CUSTOM_TASK_ID_RE = re.compile(r"custom-[0-9a-f]{16}")
+# The task revision of a custom specification version "2" (demo_v1 §3.1). Only such
+# a task may have an open (model-selected) interface.
+CUSTOM_V2_TASK_REVISION = "u2"
+
+
+def is_custom_task_id(value: object) -> bool:
+    """True for ``custom-`` plus exactly 16 lowercase hex digits (full match)."""
+    return isinstance(value, str) and CUSTOM_TASK_ID_RE.fullmatch(value) is not None
+
+
+def is_open_interface_task(task: object) -> bool:
+    """The one narrow exception to "a task declares its ports" (demo_v1 §3.2): a
+    custom task at revision ``u2`` with ``ports == ()`` and neither clock nor
+    reset. The model chooses such a task's ports; ``rtl.observe_interface``
+    reads them back from the candidate."""
+    return (isinstance(task, TaskSpec) and is_custom_task_id(task.task_id)
+            and task.revision == CUSTOM_V2_TASK_REVISION and task.ports == () and isinstance(task.ports, tuple)
+            and task.clock is None and task.reset is None)
+
 
 def is_safe_id(value: object) -> bool:
     """True for a bounded identifier usable as a single path segment."""
@@ -555,7 +595,9 @@ def check_task_spec(task: TaskSpec) -> list[str]:
         problems.append(f"top_module {task.top_module!r} is not a simple Verilog identifier")
     if task.language_profile not in SUPPORTED_LANGUAGE_PROFILES:
         problems.append(f"language_profile {task.language_profile!r} is not supported")
-    if not isinstance(task.ports, tuple) or not task.ports:
+    if is_open_interface_task(task):
+        pass  # demo_v1 §3.2: a model-selected interface; nothing else is relaxed
+    elif not isinstance(task.ports, tuple) or not task.ports:
         problems.append("ports must be a non-empty tuple")
     else:
         names = [p.name for p in task.ports]

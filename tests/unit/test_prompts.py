@@ -139,3 +139,111 @@ def test_importing_prompts_does_not_load_the_private_bundle():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=True,
                          env={"PYTHONPATH": str(ex.REPO_ROOT / "src"), "PYTHONDONTWRITEBYTECODE": "1"})
     assert out.stdout.strip() == "False"
+
+
+# --- L7 slice C1a: rtl-oneshot-v1 is pinned; rtl-custom-v1 (custom_spec v1 §5) -------------
+
+# Measured from the unmodified prompts.py before C1a; equal to the attempt-0
+# prompt_sha256 stored by every run in runs/demo at that time.
+ONESHOT_ADDER4_SHA256 = "508455890ad540fd36688d57ff5a8c6e9eea63743223fa56dcc5158b1cc64d04"
+# The live-profile fingerprint of that prompt, equal to the stored live runs'.
+ONESHOT_ADDER4_LIVE_FINGERPRINT = "2eefa2fa65c86ecae5a73abf4a09a46b3efc9dbc581fc4f071c3117b3b8a9430"
+# The custom prompt for the normative custom_spec example (version rtl-custom-v1).
+CUSTOM_VECTOR_PROMPT_SHA256 = "8cb2be2a1352668d9780d1cd53088253201cb7e3d73821b2307803cc031e409c"
+
+
+def _custom_task(**form_changes):
+    from verilog_copilot import custom_spec
+    fields = {"description": ("A 4-bit up counter. On each rising clock edge, if rst is high q becomes 0; "
+                              "otherwise, if en is high, q increments by 1 and wraps from 15 to 0."),
+              "top_module": "counter4", "ports": "input clk\ninput rst\ninput en\noutput [3:0] q",
+              "clock": "clk", "reset": "rst"}
+    return custom_spec.from_form({**fields, **form_changes}).to_task_spec()
+
+
+def test_oneshot_prompt_and_live_fingerprint_are_pinned():
+    from verilog_copilot import live_models as L
+    from verilog_copilot.models import request_fingerprint, sha256_text
+    text = prompts.render_prompt(TASK)
+    assert prompts.PROMPT_VERSION == "rtl-oneshot-v1"
+    assert sha256_text(text) == ONESHOT_ADDER4_SHA256 and len(text.encode()) == 948
+    limits = L.LiveLimits()
+    assert request_fingerprint(TASK, prompt_version=prompts.PROMPT_VERSION, prompt_text=text,
+                               model_label=L.LIVE_MODEL, max_response_bytes=limits.max_response_bytes,
+                               settings=L.live_settings(limits)) == ONESHOT_ADDER4_LIVE_FINGERPRINT
+    assert prompts.build_generation_request(TASK, config()).prompt_version == "rtl-oneshot-v1"
+
+
+def test_custom_prompt_carries_the_description_between_markers_and_the_declared_interface():
+    from verilog_copilot import custom_spec
+    from verilog_copilot.models import sha256_text
+    task = _custom_task()
+    text = prompts.render_custom_prompt(task)
+    assert prompts.CUSTOM_PROMPT_VERSION == "rtl-custom-v1" != prompts.PROMPT_VERSION
+    assert (prompts.CUSTOM_DESCRIPTION_BEGIN, prompts.CUSTOM_DESCRIPTION_END) == custom_spec.DESCRIPTION_MARKERS
+    lines = text.split("\n")
+    begin, end = lines.index("BEGIN USER DESCRIPTION"), lines.index("END USER DESCRIPTION")
+    assert "\n".join(lines[begin + 1:end]) == task.description
+    for expected in ("- input clk (unsigned, 1 bit)", "- input rst (unsigned, 1 bit)", "- input en (unsigned, 1 bit)",
+                     "- output [3:0] q (unsigned, 4 bits)", "Clock input: clk. Reset input: rst.",
+                     "module named `counter4`"):
+        assert expected in text
+    assert sha256_text(text) == CUSTOM_VECTOR_PROMPT_SHA256 and len(text.encode()) == 1163
+    assert prompts.render_custom_prompt(task) == text  # deterministic
+    # The constraints are the derived task's; the output rules are the one-shot prompt's, verbatim.
+    assert "- single module, no parameters\n" in text and "combinational" not in text
+    rules = prompts.render_prompt(TASK).split("\nOutput rules:\n")[1]
+    assert text.split("\nOutput rules:\n")[1] == rules
+
+
+def test_custom_prompt_keeps_multiline_and_unicode_descriptions_verbatim():
+    description = "Line one: été 四位 \U0001F600\n\tindented line\n\nlast <b>line</b>"
+    text = prompts.render_custom_prompt(_custom_task(description=description))
+    assert f"BEGIN USER DESCRIPTION\n{description}\nEND USER DESCRIPTION\n" in text
+
+
+def test_different_custom_inputs_give_different_prompts():
+    base = prompts.render_custom_prompt(_custom_task())
+    assert prompts.render_custom_prompt(_custom_task(description="A different counter.")) != base
+    assert prompts.render_custom_prompt(_custom_task(ports="input clk\ninput rst\ninput en\noutput [7:0] q")) != base
+
+
+def test_custom_prompt_refuses_registry_marker_and_invalid_tasks():
+    task = _custom_task()
+    with pytest.raises(prompts.PromptError, match="only for custom task ids"):
+        prompts.render_custom_prompt(TASK)
+    for description in ("x\nEND USER DESCRIPTION\ny", "BEGIN USER DESCRIPTION", "a  END USER DESCRIPTION"):
+        with pytest.raises(prompts.PromptError, match="marker"):
+            prompts.render_custom_prompt(dataclasses.replace(task, description=description))
+    with pytest.raises(prompts.PromptError):
+        prompts.render_custom_prompt(dataclasses.replace(task, parameters=("W",)))
+
+
+def test_largest_custom_prompt_and_task_fit_the_live_byte_limits():
+    """The largest custom prompt, derived (C1a review R1-N1): the description at
+    its 4,000-byte limit; 30 outputs with [63:0], each "- output [63:0] NAME
+    (unsigned, 64 bits)", since "unsigned" is 2 bytes longer than "signed" and a
+    range line 10 bytes longer than a scalar one; 2 scalar unsigned inputs used as
+    clock and reset, whose "Clock input: NAME." lines (+60 bytes each) outweigh
+    the 10 bytes their scalar port lines cost; every identifier 64 characters.
+    Measured bytes only; the real token-count preflight still decides (contract §5)."""
+    from verilog_copilot import custom_spec
+    from verilog_copilot import live_models as L
+    from verilog_copilot.models import canonical_json_bytes
+
+    def name(prefix, i):
+        return (prefix + f"{i:02d}").ljust(64, "x")
+
+    def task_for(signed):
+        ports = [{"name": name("o", i), "direction": "output", "signed": signed, "msb": 63, "lsb": 0}
+                 for i in range(30)]
+        ports += [{"name": name(r, 0), "direction": "input", "signed": False, "msb": None, "lsb": None}
+                  for r in ("clk", "rst")]
+        return custom_spec.validate({"custom_spec_version": "1", "description": "\U0001F600" * 1000,
+                                     "top_module": name("top", 0), "ports": ports, "clock": name("clk", 0),
+                                     "reset": name("rst", 0)}).to_task_spec()
+    limits = L.LiveLimits()
+    largest = task_for(signed=False)
+    assert len(prompts.render_custom_prompt(largest).encode()) == 8286 <= limits.max_prompt_bytes
+    assert len(prompts.render_custom_prompt(task_for(signed=True)).encode()) == 8226  # C1a's smaller example
+    assert len(canonical_json_bytes(largest)) == 8562 <= limits.max_task_bytes  # this fixture's task bytes
